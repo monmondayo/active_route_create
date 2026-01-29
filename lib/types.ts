@@ -11,15 +11,21 @@ export type ActivityType = 'foot' | 'bicycle'
 export type Scenery = 'river' | 'park' | 'urban' | 'residential' | 'random'
 export type Difficulty = 'flat' | 'moderate' | 'challenging'
 export type RoadType = 'main' | 'backstreet' | 'balanced'
+export type TargetMode = 'distance' | 'time'
+export type FatigueLevel = 1 | 2 | 3 | 4 | 5
 
 export interface RouteSettings {
   startPoint: StartPoint
-  targetDistance?: number
-  targetDuration?: number
+  targetDistance?: number // km
+  targetDuration?: number // minutes
+  targetMode: TargetMode
   activityType: ActivityType
   scenery: Scenery
   difficulty?: Difficulty
   roadType: RoadType
+  runningPace: number // minutes per km
+  cyclingSpeed: number // km/h
+  fatigueLevel: FatigueLevel // 1=no fatigue, 5=high fatigue (2x time)
 }
 
 export interface GeneratedRoute {

@@ -9,8 +9,8 @@ const MAX_RETRIES = 3
 export async function generateRoute(
   settings: RouteSettings
 ): Promise<GeneratedRoute | null> {
-  const { startPoint, targetDistance, activityType, scenery } = settings
-  const distance = targetDistance || calculateDistanceFromDuration(settings)
+  const { startPoint, activityType, scenery } = settings
+  const distance = calculateTargetDistance(settings)
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     // Generate waypoints
@@ -99,12 +99,23 @@ function selectRandomPoints(points: LatLng[], count: number): LatLng[] {
   return shuffled.slice(0, count)
 }
 
-function calculateDistanceFromDuration(settings: RouteSettings): number {
-  if (!settings.targetDuration) return 5 // Default 5km
+function calculateTargetDistance(settings: RouteSettings): number {
+  const { targetMode, targetDistance, targetDuration, activityType, runningPace, cyclingSpeed } = settings
 
-  // Average speeds in km/h
-  const avgSpeed = settings.activityType === 'foot' ? 10 : 20
-  return (settings.targetDuration / 60) * avgSpeed
+  if (targetMode === 'distance') {
+    return targetDistance || 5
+  }
+
+  // Time mode: calculate distance based on user's speed settings
+  const durationMinutes = targetDuration || 60
+
+  if (activityType === 'foot') {
+    // Running: pace is min/km, so distance = duration / pace
+    return durationMinutes / runningPace
+  } else {
+    // Cycling: speed is km/h, so distance = (duration/60) * speed
+    return (durationMinutes / 60) * cyclingSpeed
+  }
 }
 
 function generateDescription(settings: RouteSettings): string {

@@ -1,22 +1,57 @@
 'use client'
 
-import { GeneratedRoute } from '@/lib/types'
+import { GeneratedRoute, FatigueLevel } from '@/lib/types'
 
 interface Props {
   route: GeneratedRoute
 }
 
-export default function RouteStats({ route }: Props) {
-  const distanceKm = (route.distance / 1000).toFixed(2)
-  const durationMin = Math.floor(route.duration / 60)
-  const durationHours = Math.floor(durationMin / 60)
-  const remainingMin = durationMin % 60
+// Fatigue multiplier: level 1 = 1x, level 5 = 2x
+const getFatigueMultiplier = (level: FatigueLevel): number => {
+  const multipliers: Record<FatigueLevel, number> = {
+    1: 1.0,
+    2: 1.25,
+    3: 1.5,
+    4: 1.75,
+    5: 2.0
+  }
+  return multipliers[level]
+}
 
-  const formatDuration = () => {
-    if (durationHours > 0) {
-      return `${durationHours}h ${remainingMin}m`
+export default function RouteStats({ route }: Props) {
+  const distanceKm = route.distance / 1000
+  const { activityType, runningPace, cyclingSpeed, fatigueLevel } = route.settings
+
+  // Calculate base time based on user speed settings
+  let baseTimeMin: number
+  if (activityType === 'foot') {
+    // Running: pace is min/km
+    baseTimeMin = distanceKm * runningPace
+  } else {
+    // Cycling: speed is km/h, convert to minutes
+    baseTimeMin = (distanceKm / cyclingSpeed) * 60
+  }
+
+  // Apply fatigue multiplier
+  const fatigueMultiplier = getFatigueMultiplier(fatigueLevel)
+  const adjustedTimeMin = Math.round(baseTimeMin * fatigueMultiplier)
+
+  const formatDuration = (minutes: number) => {
+    const hours = Math.floor(minutes / 60)
+    const mins = minutes % 60
+    if (hours > 0) {
+      return `${hours}h ${mins}m`
     }
-    return `${durationMin} min`
+    return `${minutes} min`
+  }
+
+  const formatPace = () => {
+    if (activityType === 'foot') {
+      const mins = Math.floor(runningPace)
+      const secs = Math.round((runningPace - mins) * 60)
+      return `${mins}:${secs.toString().padStart(2, '0')} /km`
+    }
+    return `${cyclingSpeed} km/h`
   }
 
   return (
@@ -26,18 +61,30 @@ export default function RouteStats({ route }: Props) {
       <div className="space-y-2 text-sm">
         <div className="flex justify-between">
           <span className="text-gray-600">Distance</span>
-          <span className="font-medium">{distanceKm} km</span>
+          <span className="font-medium">{distanceKm.toFixed(2)} km</span>
         </div>
 
         <div className="flex justify-between">
-          <span className="text-gray-600">Est. Time</span>
-          <span className="font-medium">{formatDuration()}</span>
+          <span className="text-gray-600">Base Time</span>
+          <span className="font-medium">{formatDuration(Math.round(baseTimeMin))}</span>
+        </div>
+
+        {fatigueLevel > 1 && (
+          <div className="flex justify-between text-blue-600">
+            <span>With Margin</span>
+            <span className="font-medium">{formatDuration(adjustedTimeMin)}</span>
+          </div>
+        )}
+
+        <div className="flex justify-between">
+          <span className="text-gray-600">Your Pace</span>
+          <span className="font-medium">{formatPace()}</span>
         </div>
 
         <div className="flex justify-between">
           <span className="text-gray-600">Type</span>
           <span className="font-medium">
-            {route.settings.activityType === 'foot' ? 'Running' : 'Cycling'}
+            {activityType === 'foot' ? 'Running' : 'Cycling'}
           </span>
         </div>
 
@@ -45,12 +92,6 @@ export default function RouteStats({ route }: Props) {
           <span className="text-gray-600">Scenery</span>
           <span className="font-medium capitalize">{route.settings.scenery}</span>
         </div>
-
-        {route.description && (
-          <div className="pt-2 border-t mt-2">
-            <p className="text-gray-600">{route.description}</p>
-          </div>
-        )}
       </div>
     </div>
   )

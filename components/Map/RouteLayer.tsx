@@ -10,7 +10,7 @@ interface Props {
   color?: string
 }
 
-export default function RouteLayer({ route, color = '#3B82F6' }: Props) {
+export default function RouteLayer({ route, color = '#DC2626' }: Props) {
   const map = useMap()
 
   useEffect(() => {
@@ -23,8 +23,8 @@ export default function RouteLayer({ route, color = '#3B82F6' }: Props) {
 
     const polyline = L.polyline(coords, {
       color,
-      weight: 4,
-      opacity: 0.8
+      weight: 6,
+      opacity: 0.9
     }).addTo(map)
 
     // Fit map to route bounds

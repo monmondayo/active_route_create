@@ -5,13 +5,16 @@ import dynamic from 'next/dynamic'
 import { RouteSettings, GeneratedRoute, LatLng } from '@/lib/types'
 import LocationInput from '@/components/Controls/LocationInput'
 import ActivitySelector from '@/components/Controls/ActivitySelector'
-import DistanceInput from '@/components/Controls/DistanceInput'
+import TargetModeSelector from '@/components/Controls/TargetModeSelector'
+import SpeedInput from '@/components/Controls/SpeedInput'
+import FatigueSlider from '@/components/Controls/FatigueSlider'
 import ScenerySelector from '@/components/Controls/ScenerySelector'
 import GenerateButton from '@/components/Controls/GenerateButton'
 import RouteStats from '@/components/RouteInfo/RouteStats'
 import SaveRouteDialog from '@/components/SaveRouteDialog'
 import Header from '@/components/Header'
 import { generateRoute } from '@/lib/services/routeGenerator'
+import { generateGoogleMapsUrl, generateGpxContent, downloadFile } from '@/lib/utils/exportRoute'
 
 const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
   ssr: false,
@@ -27,9 +30,14 @@ export default function Home() {
   const [settings, setSettings] = useState<RouteSettings>({
     startPoint: { lat: 35.6812, lng: 139.7671 }, // Tokyo Station
     targetDistance: 5,
+    targetDuration: 60,
+    targetMode: 'distance',
     activityType: 'foot',
     scenery: 'random',
-    roadType: 'balanced'
+    roadType: 'balanced',
+    runningPace: 6, // 6 min/km
+    cyclingSpeed: 20, // 20 km/h
+    fatigueLevel: 1
   })
 
   const [routes, setRoutes] = useState<GeneratedRoute[]>([])
@@ -113,9 +121,26 @@ export default function Home() {
             onChange={(type) => setSettings({ ...settings, activityType: type })}
           />
 
-          <DistanceInput
-            value={settings.targetDistance || 5}
-            onChange={(distance) => setSettings({ ...settings, targetDistance: distance })}
+          <SpeedInput
+            activityType={settings.activityType}
+            runningPace={settings.runningPace}
+            cyclingSpeed={settings.cyclingSpeed}
+            onRunningPaceChange={(pace) => setSettings({ ...settings, runningPace: pace })}
+            onCyclingSpeedChange={(speed) => setSettings({ ...settings, cyclingSpeed: speed })}
+          />
+
+          <TargetModeSelector
+            mode={settings.targetMode}
+            targetDistance={settings.targetDistance || 5}
+            targetDuration={settings.targetDuration || 60}
+            onModeChange={(mode) => setSettings({ ...settings, targetMode: mode })}
+            onDistanceChange={(distance) => setSettings({ ...settings, targetDistance: distance })}
+            onDurationChange={(duration) => setSettings({ ...settings, targetDuration: duration })}
+          />
+
+          <FatigueSlider
+            value={settings.fatigueLevel}
+            onChange={(level) => setSettings({ ...settings, fatigueLevel: level })}
           />
 
           <ScenerySelector
@@ -174,13 +199,35 @@ export default function Home() {
 
               <RouteStats route={currentRoute} />
 
-              <div className="mt-4">
+              <div className="mt-4 space-y-2">
                 <button
                   onClick={() => setShowSaveDialog(true)}
                   className="w-full bg-green-500 hover:bg-green-600 text-white py-2 rounded transition-colors"
                 >
                   Save Route
                 </button>
+
+                {/* Export Options */}
+                <div className="pt-2 border-t">
+                  <p className="text-xs text-gray-500 mb-2">Export Route:</p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => window.open(generateGoogleMapsUrl(currentRoute), '_blank')}
+                      className="flex-1 bg-blue-500 hover:bg-blue-600 text-white py-2 text-sm rounded transition-colors"
+                    >
+                      Google Maps
+                    </button>
+                    <button
+                      onClick={() => {
+                        const gpx = generateGpxContent(currentRoute)
+                        downloadFile(gpx, 'route.gpx', 'application/gpx+xml')
+                      }}
+                      className="flex-1 bg-gray-500 hover:bg-gray-600 text-white py-2 text-sm rounded transition-colors"
+                    >
+                      GPX
+                    </button>
+                  </div>
+                </div>
               </div>
             </>
           )}
