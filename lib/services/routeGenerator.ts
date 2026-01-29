@@ -4,8 +4,15 @@ import { generateCircularPoints, sortPointsByAngle } from '../utils/geoCalculati
 import { getRoute } from './osrm'
 import { getPOIs } from './overpass'
 
-const MAX_RETRIES = 5
-const SIMILARITY_THRESHOLD = 0.15 // Routes within 15% similarity are considered duplicates
+// Adjust retries based on distance - fewer retries for longer routes
+const getMaxRetries = (distance: number) => {
+  if (distance > 50) return 2
+  if (distance > 30) return 3
+  return 4
+}
+
+// Skip POI lookups for long routes to speed up generation
+const shouldUsePOIs = (distance: number) => distance <= 30
 
 // Generate a hash from route geometry for comparison
 function getRouteHash(geometry: GeoJSON.LineString): string {
@@ -24,7 +31,7 @@ function getRouteHash(geometry: GeoJSON.LineString): string {
   return samples.join('|')
 }
 
-// Check if a route is similar to existing routes
+// Check if a route is similar to existing routes (optimized)
 function isSimilarToExisting(
   newRoute: GeneratedRoute,
   existingRoutes: GeneratedRoute[]
@@ -32,6 +39,7 @@ function isSimilarToExisting(
   if (existingRoutes.length === 0) return false
 
   const newCoords = newRoute.geometry.coordinates
+  const sampleCount = 4 // Reduced for faster comparison
 
   for (const existing of existingRoutes) {
     const existingCoords = existing.geometry.coordinates
@@ -40,30 +48,35 @@ function isSimilarToExisting(
     const distanceDiff = Math.abs(newRoute.distance - existing.distance) / existing.distance
     if (distanceDiff > 0.3) continue
 
-    // Sample and compare coordinates
-    const sampleCount = Math.min(5, newCoords.length, existingCoords.length)
+    // Sample and compare coordinates (optimized)
     let matchCount = 0
+    const existingSamples: [number, number][] = []
+
+    // Pre-sample existing route coordinates
+    const existingStep = Math.max(1, Math.floor(existingCoords.length / 20))
+    for (let j = 0; j < existingCoords.length; j += existingStep) {
+      existingSamples.push(existingCoords[j] as [number, number])
+    }
 
     for (let i = 0; i < sampleCount; i++) {
       const newIdx = Math.floor((i / sampleCount) * newCoords.length)
       const [newLng, newLat] = newCoords[newIdx]
 
-      // Check if this point is close to any point in existing route
-      for (let j = 0; j < existingCoords.length; j++) {
-        const [existLng, existLat] = existingCoords[j]
+      // Check against sampled points only
+      for (const [existLng, existLat] of existingSamples) {
         const latDiff = Math.abs(newLat - existLat)
         const lngDiff = Math.abs(newLng - existLng)
 
-        // Within ~100m
-        if (latDiff < 0.001 && lngDiff < 0.001) {
+        // Within ~150m (slightly increased threshold)
+        if (latDiff < 0.0015 && lngDiff < 0.0015) {
           matchCount++
           break
         }
       }
     }
 
-    // If more than 60% of sample points match, consider it a duplicate
-    if (matchCount / sampleCount > 0.6) {
+    // If more than 50% of sample points match, consider it a duplicate
+    if (matchCount / sampleCount >= 0.5) {
       return true
     }
   }
@@ -76,10 +89,12 @@ export async function generateRoute(
 ): Promise<GeneratedRoute | null> {
   const { startPoint, activityType, scenery } = settings
   const distance = calculateTargetDistance(settings)
+  const maxRetries = getMaxRetries(distance)
 
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    // Generate waypoints
-    const waypoints = await generateWaypoints(startPoint, distance, scenery, attempt)
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    // Generate waypoints - skip POIs for long routes
+    const useScenery = shouldUsePOIs(distance) ? scenery : 'random'
+    const waypoints = await generateWaypoints(startPoint, distance, useScenery, attempt)
 
     if (waypoints.length === 0) {
       continue
@@ -251,22 +266,27 @@ export async function generateUniqueRoute(
   settings: RouteSettings,
   existingRoutes: GeneratedRoute[]
 ): Promise<GeneratedRoute | null> {
-  const maxAttempts = 5
+  const distance = calculateTargetDistance(settings)
+  // Fewer attempts for longer routes
+  const maxAttempts = distance > 50 ? 2 : distance > 30 ? 3 : 4
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const route = await generateRoute(settings)
 
     if (!route) continue
 
-    // Check if this route is similar to existing ones
-    if (!isSimilarToExisting(route, existingRoutes)) {
+    // Skip duplicate check for first few routes (faster initial generation)
+    if (existingRoutes.length < 2 || !isSimilarToExisting(route, existingRoutes)) {
       return route
     }
 
-    // Add small delay before retrying
-    await new Promise(resolve => setTimeout(resolve, 200))
+    // Minimal delay before retrying
+    if (attempt < maxAttempts - 1) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
   }
 
-  // If we can't find a unique route after max attempts, return null
-  return null
+  // If we can't find a unique route, return the last generated one if valid
+  const fallback = await generateRoute(settings)
+  return fallback
 }

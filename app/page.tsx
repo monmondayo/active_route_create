@@ -25,7 +25,24 @@ const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
 const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: false })
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
 
-const ROUTE_COUNT = 10
+// Calculate how many routes to generate based on target distance
+const getRouteCount = (distance: number) => {
+  if (distance > 50) return 3  // Long routes: fewer options
+  if (distance > 30) return 5  // Medium routes
+  return 10                     // Short routes: more options
+}
+
+// Calculate target distance from settings
+const calculateDistance = (settings: RouteSettings): number => {
+  if (settings.targetMode === 'distance') {
+    return settings.targetDistance || 5
+  }
+  const durationMinutes = settings.targetDuration || 60
+  if (settings.activityType === 'foot') {
+    return durationMinutes / settings.runningPace
+  }
+  return (durationMinutes / 60) * settings.cyclingSpeed
+}
 
 export default function Home() {
   const [settings, setSettings] = useState<RouteSettings>({
@@ -45,6 +62,7 @@ export default function Home() {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isGenerating, setIsGenerating] = useState(false)
   const [generationProgress, setGenerationProgress] = useState(0)
+  const [routeCount, setRouteCount] = useState(10)
   const [showSaveDialog, setShowSaveDialog] = useState(false)
 
   const currentRoute = routes[currentIndex] || null
@@ -55,23 +73,39 @@ export default function Home() {
     setRoutes([])
     setCurrentIndex(0)
 
+    const distance = calculateDistance(settings)
+    const targetCount = getRouteCount(distance)
+    setRouteCount(targetCount)
+
     const generatedRoutes: GeneratedRoute[] = []
 
-    for (let i = 0; i < ROUTE_COUNT; i++) {
-      try {
-        // Pass existing routes to avoid duplicates
-        const newRoute = await generateUniqueRoute(settings, generatedRoutes)
-        if (newRoute) {
-          generatedRoutes.push(newRoute)
-          setRoutes([...generatedRoutes])
-          setGenerationProgress(i + 1)
-        }
-      } catch (error) {
-        console.error(`Route generation error (${i + 1}):`, error)
+    // For longer routes, generate in parallel batches
+    const batchSize = distance > 30 ? 2 : 3
+
+    for (let i = 0; i < targetCount; i += batchSize) {
+      const batch = Math.min(batchSize, targetCount - i)
+      const promises: Promise<GeneratedRoute | null>[] = []
+
+      for (let j = 0; j < batch; j++) {
+        promises.push(generateUniqueRoute(settings, generatedRoutes))
       }
-      // Rate limiting delay
-      if (i < ROUTE_COUNT - 1) {
-        await new Promise(resolve => setTimeout(resolve, 500))
+
+      try {
+        const results = await Promise.all(promises)
+        for (const route of results) {
+          if (route) {
+            generatedRoutes.push(route)
+            setRoutes([...generatedRoutes])
+          }
+        }
+        setGenerationProgress(Math.min(i + batch, targetCount))
+      } catch (error) {
+        console.error('Route generation error:', error)
+      }
+
+      // Short delay between batches (reduced from 500ms)
+      if (i + batch < targetCount) {
+        await new Promise(resolve => setTimeout(resolve, 200))
       }
     }
 
@@ -139,6 +173,7 @@ export default function Home() {
               mode={settings.targetMode}
               targetDistance={settings.targetDistance || 5}
               targetDuration={settings.targetDuration || 60}
+              activityType={settings.activityType}
               onModeChange={(mode) => setSettings({ ...settings, targetMode: mode })}
               onDistanceChange={(distance) => setSettings({ ...settings, targetDistance: distance })}
               onDurationChange={(duration) => setSettings({ ...settings, targetDuration: duration })}
@@ -165,12 +200,12 @@ export default function Home() {
             <div className="mt-4">
               <div className="flex justify-between text-sm text-gray-600 mb-1">
                 <span>ルート生成中...</span>
-                <span>{generationProgress} / {ROUTE_COUNT}</span>
+                <span>{generationProgress} / {routeCount}</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-2">
                 <div
                   className="bg-blue-500 h-2 rounded-full transition-all duration-300"
-                  style={{ width: `${(generationProgress / ROUTE_COUNT) * 100}%` }}
+                  style={{ width: `${(generationProgress / routeCount) * 100}%` }}
                 />
               </div>
             </div>
