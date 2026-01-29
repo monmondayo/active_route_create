@@ -70,7 +70,7 @@ curl -sSfL https://get.tur.so/install.sh | bash
 turso auth login
 
 # データベース作成
-turso db create routeloop-db --location nrt
+turso db create routeloop-db --location aws-ap-northeast-1
 
 # 接続情報の確認
 turso db show routeloop-db
