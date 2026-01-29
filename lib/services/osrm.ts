@@ -13,7 +13,19 @@ export async function getRoute(
 
   try {
     const response = await fetch(url)
-    const data = await response.json()
+
+    if (!response.ok) {
+      console.error('OSRM API error:', response.status, response.statusText)
+      return null
+    }
+
+    const text = await response.text()
+    if (!text || text.startsWith('<')) {
+      console.error('OSRM API returned non-JSON response')
+      return null
+    }
+
+    const data = JSON.parse(text)
 
     if (data.code !== 'Ok' || !data.routes || data.routes.length === 0) {
       return null
@@ -37,7 +49,19 @@ export async function getRouteWithAlternatives(
 
   try {
     const response = await fetch(url)
-    const data = await response.json()
+
+    if (!response.ok) {
+      console.error('OSRM API error:', response.status, response.statusText)
+      return []
+    }
+
+    const text = await response.text()
+    if (!text || text.startsWith('<')) {
+      console.error('OSRM API returned non-JSON response')
+      return []
+    }
+
+    const data = JSON.parse(text)
 
     if (data.code !== 'Ok' || !data.routes) {
       return []

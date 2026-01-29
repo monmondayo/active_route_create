@@ -24,8 +24,19 @@ export async function searchAddress(query: string): Promise<NominatimResult[]> {
         'User-Agent': 'RouteLoop/1.0'
       }
     })
-    const data = await response.json()
-    return data
+
+    if (!response.ok) {
+      console.error('Nominatim search error:', response.status, response.statusText)
+      return []
+    }
+
+    const text = await response.text()
+    if (!text || text.startsWith('<')) {
+      console.error('Nominatim returned non-JSON response')
+      return []
+    }
+
+    return JSON.parse(text)
   } catch (error) {
     console.error('Nominatim search error:', error)
     return []
@@ -41,7 +52,19 @@ export async function reverseGeocode(point: LatLng): Promise<string | null> {
         'User-Agent': 'RouteLoop/1.0'
       }
     })
-    const data = await response.json()
+
+    if (!response.ok) {
+      console.error('Nominatim reverse geocode error:', response.status, response.statusText)
+      return null
+    }
+
+    const text = await response.text()
+    if (!text || text.startsWith('<')) {
+      console.error('Nominatim returned non-JSON response')
+      return null
+    }
+
+    const data = JSON.parse(text)
 
     if (data.display_name) {
       return data.display_name

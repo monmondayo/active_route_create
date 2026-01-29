@@ -22,6 +22,19 @@ export async function getPOIs(
       }
     })
 
+    // Check if response is OK
+    if (!response.ok) {
+      console.error('Overpass API error:', response.status, response.statusText)
+      return []
+    }
+
+    // Check content type before parsing
+    const contentType = response.headers.get('content-type')
+    if (!contentType || !contentType.includes('application/json')) {
+      console.error('Overpass API returned non-JSON response')
+      return []
+    }
+
     const data = await response.json()
     return extractPoints(data)
   } catch (error) {
