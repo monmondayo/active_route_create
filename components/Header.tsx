@@ -16,12 +16,12 @@ export default function Header() {
 
           <nav className="flex items-center gap-4">
             <Link href="/" className="text-gray-700 hover:text-blue-600 transition-colors">
-              Create Route
+              ルート作成
             </Link>
 
             {isSignedIn && (
               <Link href="/saved" className="text-gray-700 hover:text-blue-600 transition-colors">
-                Saved Routes
+                保存ルート
               </Link>
             )}
 
@@ -32,7 +32,7 @@ export default function Header() {
                 href="/sign-in"
                 className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded transition-colors"
               >
-                Sign In
+                ログイン
               </Link>
             )}
           </nav>

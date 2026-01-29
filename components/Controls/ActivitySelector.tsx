@@ -9,8 +9,8 @@ interface Props {
 
 export default function ActivitySelector({ value, onChange }: Props) {
   return (
-    <div className="mb-6">
-      <label className="block text-sm font-medium mb-2">Activity</label>
+    <div className="mb-4">
+      <label className="block text-sm font-medium mb-2">アクティビティ</label>
 
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -21,7 +21,7 @@ export default function ActivitySelector({ value, onChange }: Props) {
               : 'border-gray-200 hover:border-gray-300'
           }`}
         >
-          Running
+          ランニング
         </button>
 
         <button
@@ -32,7 +32,7 @@ export default function ActivitySelector({ value, onChange }: Props) {
               : 'border-gray-200 hover:border-gray-300'
           }`}
         >
-          Cycling
+          サイクリング
         </button>
       </div>
     </div>

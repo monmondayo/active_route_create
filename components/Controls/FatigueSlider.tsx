@@ -8,26 +8,26 @@ interface Props {
 }
 
 const fatigueDescriptions: Record<FatigueLevel, string> = {
-  1: 'No margin (constant pace)',
-  2: 'Slight margin (+25% time)',
-  3: 'Moderate margin (+50% time)',
-  4: 'Comfortable margin (+75% time)',
-  5: 'Maximum margin (+100% time)'
+  1: '余裕なし（一定ペース）',
+  2: '少し余裕（+25%）',
+  3: 'やや余裕（+50%）',
+  4: '余裕あり（+75%）',
+  5: '最大余裕（+100%）'
 }
 
 const fatigueLabels: Record<FatigueLevel, string> = {
-  1: 'None',
-  2: 'Low',
-  3: 'Medium',
-  4: 'High',
-  5: 'Max'
+  1: 'なし',
+  2: '少',
+  3: '中',
+  4: '多',
+  5: '最大'
 }
 
 export default function FatigueSlider({ value, onChange }: Props) {
   return (
-    <div className="mb-6">
+    <div className="mb-4">
       <label className="block text-sm font-medium mb-2">
-        Fatigue Margin: {fatigueLabels[value]}
+        時間余裕: {fatigueLabels[value]}
       </label>
 
       <div className="flex gap-1 mb-2">

@@ -10,10 +10,11 @@ import SpeedInput from '@/components/Controls/SpeedInput'
 import FatigueSlider from '@/components/Controls/FatigueSlider'
 import ScenerySelector from '@/components/Controls/ScenerySelector'
 import GenerateButton from '@/components/Controls/GenerateButton'
+import CollapsibleSection from '@/components/Controls/CollapsibleSection'
 import RouteStats from '@/components/RouteInfo/RouteStats'
 import SaveRouteDialog from '@/components/SaveRouteDialog'
 import Header from '@/components/Header'
-import { generateRoute } from '@/lib/services/routeGenerator'
+import { generateUniqueRoute } from '@/lib/services/routeGenerator'
 import { generateGoogleMapsUrl, generateGpxContent, downloadFile } from '@/lib/utils/exportRoute'
 
 const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
@@ -58,7 +59,8 @@ export default function Home() {
 
     for (let i = 0; i < ROUTE_COUNT; i++) {
       try {
-        const newRoute = await generateRoute(settings)
+        // Pass existing routes to avoid duplicates
+        const newRoute = await generateUniqueRoute(settings, generatedRoutes)
         if (newRoute) {
           generatedRoutes.push(newRoute)
           setRoutes([...generatedRoutes])
@@ -74,7 +76,7 @@ export default function Home() {
     }
 
     if (generatedRoutes.length === 0) {
-      alert('Failed to generate routes. Please try different settings.')
+      alert('ルートを生成できませんでした。設定を変更してお試しください。')
     }
 
     setIsGenerating(false)
@@ -108,45 +110,51 @@ export default function Home() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Sidebar */}
-        <div className="w-96 bg-white shadow-lg overflow-y-auto p-6 flex-shrink-0">
-          <h2 className="text-2xl font-bold mb-6">Route Settings</h2>
+        <div className="w-96 bg-white shadow-lg overflow-y-auto p-4 flex-shrink-0">
+          <h2 className="text-xl font-bold mb-4">ルート設定</h2>
 
-          <LocationInput
-            value={settings.startPoint}
-            onChange={(point) => setSettings({ ...settings, startPoint: point })}
-          />
+          <CollapsibleSection title="スタート地点" defaultOpen={true}>
+            <LocationInput
+              value={settings.startPoint}
+              onChange={(point) => setSettings({ ...settings, startPoint: point })}
+            />
+          </CollapsibleSection>
 
-          <ActivitySelector
-            value={settings.activityType}
-            onChange={(type) => setSettings({ ...settings, activityType: type })}
-          />
+          <CollapsibleSection title="アクティビティ & ペース" defaultOpen={true}>
+            <ActivitySelector
+              value={settings.activityType}
+              onChange={(type) => setSettings({ ...settings, activityType: type })}
+            />
+            <SpeedInput
+              activityType={settings.activityType}
+              runningPace={settings.runningPace}
+              cyclingSpeed={settings.cyclingSpeed}
+              onRunningPaceChange={(pace) => setSettings({ ...settings, runningPace: pace })}
+              onCyclingSpeedChange={(speed) => setSettings({ ...settings, cyclingSpeed: speed })}
+            />
+          </CollapsibleSection>
 
-          <SpeedInput
-            activityType={settings.activityType}
-            runningPace={settings.runningPace}
-            cyclingSpeed={settings.cyclingSpeed}
-            onRunningPaceChange={(pace) => setSettings({ ...settings, runningPace: pace })}
-            onCyclingSpeedChange={(speed) => setSettings({ ...settings, cyclingSpeed: speed })}
-          />
+          <CollapsibleSection title="目標設定" defaultOpen={true}>
+            <TargetModeSelector
+              mode={settings.targetMode}
+              targetDistance={settings.targetDistance || 5}
+              targetDuration={settings.targetDuration || 60}
+              onModeChange={(mode) => setSettings({ ...settings, targetMode: mode })}
+              onDistanceChange={(distance) => setSettings({ ...settings, targetDistance: distance })}
+              onDurationChange={(duration) => setSettings({ ...settings, targetDuration: duration })}
+            />
+          </CollapsibleSection>
 
-          <TargetModeSelector
-            mode={settings.targetMode}
-            targetDistance={settings.targetDistance || 5}
-            targetDuration={settings.targetDuration || 60}
-            onModeChange={(mode) => setSettings({ ...settings, targetMode: mode })}
-            onDistanceChange={(distance) => setSettings({ ...settings, targetDistance: distance })}
-            onDurationChange={(duration) => setSettings({ ...settings, targetDuration: duration })}
-          />
-
-          <FatigueSlider
-            value={settings.fatigueLevel}
-            onChange={(level) => setSettings({ ...settings, fatigueLevel: level })}
-          />
-
-          <ScenerySelector
-            value={settings.scenery}
-            onChange={(scenery) => setSettings({ ...settings, scenery })}
-          />
+          <CollapsibleSection title="詳細設定" defaultOpen={false}>
+            <FatigueSlider
+              value={settings.fatigueLevel}
+              onChange={(level) => setSettings({ ...settings, fatigueLevel: level })}
+            />
+            <ScenerySelector
+              value={settings.scenery}
+              onChange={(scenery) => setSettings({ ...settings, scenery })}
+            />
+          </CollapsibleSection>
 
           <GenerateButton
             onClick={handleGenerate}
@@ -156,7 +164,7 @@ export default function Home() {
           {isGenerating && (
             <div className="mt-4">
               <div className="flex justify-between text-sm text-gray-600 mb-1">
-                <span>Generating routes...</span>
+                <span>ルート生成中...</span>
                 <span>{generationProgress} / {ROUTE_COUNT}</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-2">
@@ -183,7 +191,7 @@ export default function Home() {
                 </button>
 
                 <span className="text-sm font-medium">
-                  Route {currentIndex + 1} / {routes.length}
+                  ルート {currentIndex + 1} / {routes.length}
                 </span>
 
                 <button
@@ -204,12 +212,12 @@ export default function Home() {
                   onClick={() => setShowSaveDialog(true)}
                   className="w-full bg-green-500 hover:bg-green-600 text-white py-2 rounded transition-colors"
                 >
-                  Save Route
+                  ルートを保存
                 </button>
 
                 {/* Export Options */}
                 <div className="pt-2 border-t">
-                  <p className="text-xs text-gray-500 mb-2">Export Route:</p>
+                  <p className="text-xs text-gray-500 mb-2">エクスポート:</p>
                   <div className="flex gap-2">
                     <button
                       onClick={() => window.open(generateGoogleMapsUrl(currentRoute), '_blank')}
@@ -239,7 +247,7 @@ export default function Home() {
             {currentRoute && <RouteLayer route={currentRoute} />}
             <MarkerLayer
               position={settings.startPoint}
-              label="Start / Finish"
+              label="スタート/ゴール"
               draggable={true}
               onDragEnd={handleMarkerDrag}
             />

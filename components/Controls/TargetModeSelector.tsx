@@ -20,9 +20,7 @@ export default function TargetModeSelector({
   onDurationChange
 }: Props) {
   return (
-    <div className="mb-6">
-      <label className="block text-sm font-medium mb-2">Target</label>
-
+    <div>
       {/* Mode Toggle */}
       <div className="flex mb-3 bg-gray-100 rounded-lg p-1">
         <button
@@ -33,7 +31,7 @@ export default function TargetModeSelector({
               : 'text-gray-600 hover:text-gray-800'
           }`}
         >
-          Distance
+          距離
         </button>
         <button
           onClick={() => onModeChange('time')}
@@ -43,7 +41,7 @@ export default function TargetModeSelector({
               : 'text-gray-600 hover:text-gray-800'
           }`}
         >
-          Time
+          時間
         </button>
       </div>
 
@@ -51,7 +49,7 @@ export default function TargetModeSelector({
       {mode === 'distance' ? (
         <div>
           <div className="text-sm text-gray-600 mb-1">
-            Distance: {targetDistance} km
+            距離: {targetDistance} km
           </div>
           <input
             type="range"
@@ -70,9 +68,9 @@ export default function TargetModeSelector({
       ) : (
         <div>
           <div className="text-sm text-gray-600 mb-1">
-            Duration: {targetDuration >= 60
-              ? `${Math.floor(targetDuration / 60)}h ${targetDuration % 60}m`
-              : `${targetDuration} min`}
+            時間: {targetDuration >= 60
+              ? `${Math.floor(targetDuration / 60)}時間${targetDuration % 60}分`
+              : `${targetDuration}分`}
           </div>
           <input
             type="range"
@@ -84,8 +82,8 @@ export default function TargetModeSelector({
             className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
           />
           <div className="flex justify-between text-xs text-gray-500 mt-1">
-            <span>15 min</span>
-            <span>3 hours</span>
+            <span>15分</span>
+            <span>3時間</span>
           </div>
         </div>
       )}

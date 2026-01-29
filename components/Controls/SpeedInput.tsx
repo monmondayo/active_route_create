@@ -23,9 +23,9 @@ export default function SpeedInput({
     const seconds = Math.round((runningPace - minutes) * 60)
 
     return (
-      <div className="mb-6">
+      <div>
         <label className="block text-sm font-medium mb-2">
-          Running Pace: {minutes}:{seconds.toString().padStart(2, '0')} /km
+          ランニングペース: {minutes}:{seconds.toString().padStart(2, '0')} /km
         </label>
         <input
           type="range"
@@ -37,8 +37,8 @@ export default function SpeedInput({
           className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
         />
         <div className="flex justify-between text-xs text-gray-500 mt-1">
-          <span>3:00 (fast)</span>
-          <span>10:00 (slow)</span>
+          <span>3:00 (速い)</span>
+          <span>10:00 (遅い)</span>
         </div>
       </div>
     )
@@ -46,9 +46,9 @@ export default function SpeedInput({
 
   // Cycling speed in km/h
   return (
-    <div className="mb-6">
+    <div>
       <label className="block text-sm font-medium mb-2">
-        Cycling Speed: {cyclingSpeed} km/h
+        走行速度: {cyclingSpeed} km/h
       </label>
       <input
         type="range"
@@ -60,8 +60,8 @@ export default function SpeedInput({
         className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
       />
       <div className="flex justify-between text-xs text-gray-500 mt-1">
-        <span>10 km/h (slow)</span>
-        <span>40 km/h (fast)</span>
+        <span>10 km/h (遅い)</span>
+        <span>40 km/h (速い)</span>
       </div>
     </div>
   )

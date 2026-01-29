@@ -53,24 +53,22 @@ export default function LocationInput({ value, onChange }: Props) {
           onChange({
             lat: position.coords.latitude,
             lng: position.coords.longitude,
-            address: 'Current Location'
+            address: '現在地'
           })
-          setAddress('Current Location')
+          setAddress('現在地')
         },
         (error) => {
-          alert('Could not get current location')
+          alert('現在地を取得できませんでした')
           console.error(error)
         }
       )
     } else {
-      alert('Geolocation is not supported')
+      alert('位置情報がサポートされていません')
     }
   }
 
   return (
-    <div className="mb-6">
-      <label className="block text-sm font-medium mb-2">Starting Point</label>
-
+    <div>
       <div className="space-y-2">
         <div className="flex gap-2">
           <input
@@ -78,7 +76,7 @@ export default function LocationInput({ value, onChange }: Props) {
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-            placeholder="Enter address"
+            placeholder="住所を入力"
             className="flex-1 border rounded px-3 py-2 text-sm"
           />
           <button
@@ -86,7 +84,7 @@ export default function LocationInput({ value, onChange }: Props) {
             disabled={isSearching}
             className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm"
           >
-            {isSearching ? '...' : 'Search'}
+            {isSearching ? '...' : '検索'}
           </button>
         </div>
 
@@ -108,11 +106,11 @@ export default function LocationInput({ value, onChange }: Props) {
           onClick={handleCurrentLocation}
           className="w-full bg-gray-100 hover:bg-gray-200 py-2 rounded text-sm"
         >
-          Use Current Location
+          現在地を使用
         </button>
 
         <p className="text-xs text-gray-500">
-          or click on the map to set starting point
+          または地図をクリックして地点を選択
         </p>
       </div>
     </div>
