@@ -21,6 +21,8 @@ const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
 const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: false })
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
 
+const ROUTE_COUNT = 10
+
 export default function Home() {
   const [settings, setSettings] = useState<RouteSettings>({
     startPoint: { lat: 35.6812, lng: 139.7671 }, // Tokyo Station
@@ -30,25 +32,52 @@ export default function Home() {
     roadType: 'balanced'
   })
 
-  const [route, setRoute] = useState<GeneratedRoute | null>(null)
+  const [routes, setRoutes] = useState<GeneratedRoute[]>([])
+  const [currentIndex, setCurrentIndex] = useState(0)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [generationProgress, setGenerationProgress] = useState(0)
   const [showSaveDialog, setShowSaveDialog] = useState(false)
+
+  const currentRoute = routes[currentIndex] || null
 
   const handleGenerate = async () => {
     setIsGenerating(true)
-    try {
-      const newRoute = await generateRoute(settings)
-      if (newRoute) {
-        setRoute(newRoute)
-      } else {
-        alert('Failed to generate route. Please try different settings.')
+    setGenerationProgress(0)
+    setRoutes([])
+    setCurrentIndex(0)
+
+    const generatedRoutes: GeneratedRoute[] = []
+
+    for (let i = 0; i < ROUTE_COUNT; i++) {
+      try {
+        const newRoute = await generateRoute(settings)
+        if (newRoute) {
+          generatedRoutes.push(newRoute)
+          setRoutes([...generatedRoutes])
+          setGenerationProgress(i + 1)
+        }
+      } catch (error) {
+        console.error(`Route generation error (${i + 1}):`, error)
       }
-    } catch (error) {
-      console.error('Route generation error:', error)
-      alert('An error occurred while generating the route')
-    } finally {
-      setIsGenerating(false)
+      // Rate limiting delay
+      if (i < ROUTE_COUNT - 1) {
+        await new Promise(resolve => setTimeout(resolve, 500))
+      }
     }
+
+    if (generatedRoutes.length === 0) {
+      alert('Failed to generate routes. Please try different settings.')
+    }
+
+    setIsGenerating(false)
+  }
+
+  const handlePrevRoute = () => {
+    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : routes.length - 1))
+  }
+
+  const handleNextRoute = () => {
+    setCurrentIndex((prev) => (prev < routes.length - 1 ? prev + 1 : 0))
   }
 
   const handleMapClick = (point: LatLng) => {
@@ -99,19 +128,53 @@ export default function Home() {
             isLoading={isGenerating}
           />
 
-          {route && (
-            <>
-              <RouteStats route={route} />
+          {isGenerating && (
+            <div className="mt-4">
+              <div className="flex justify-between text-sm text-gray-600 mb-1">
+                <span>Generating routes...</span>
+                <span>{generationProgress} / {ROUTE_COUNT}</span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-blue-500 h-2 rounded-full transition-all duration-300"
+                  style={{ width: `${(generationProgress / ROUTE_COUNT) * 100}%` }}
+                />
+              </div>
+            </div>
+          )}
 
-              <div className="mt-4 space-y-2">
+          {routes.length > 0 && currentRoute && (
+            <>
+              {/* Route Navigation */}
+              <div className="mt-6 flex items-center justify-between">
                 <button
-                  onClick={handleGenerate}
-                  disabled={isGenerating}
-                  className="w-full bg-gray-100 hover:bg-gray-200 text-gray-800 py-2 rounded transition-colors disabled:opacity-50"
+                  onClick={handlePrevRoute}
+                  className="p-2 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors"
+                  aria-label="Previous route"
                 >
-                  Generate New Route
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
                 </button>
 
+                <span className="text-sm font-medium">
+                  Route {currentIndex + 1} / {routes.length}
+                </span>
+
+                <button
+                  onClick={handleNextRoute}
+                  className="p-2 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors"
+                  aria-label="Next route"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+
+              <RouteStats route={currentRoute} />
+
+              <div className="mt-4">
                 <button
                   onClick={() => setShowSaveDialog(true)}
                   className="w-full bg-green-500 hover:bg-green-600 text-white py-2 rounded transition-colors"
@@ -126,7 +189,7 @@ export default function Home() {
         {/* Map Area */}
         <div className="flex-1 relative">
           <MapContainer center={settings.startPoint} onMapClick={handleMapClick}>
-            {route && <RouteLayer route={route} />}
+            {currentRoute && <RouteLayer route={currentRoute} />}
             <MarkerLayer
               position={settings.startPoint}
               label="Start / Finish"
@@ -137,9 +200,9 @@ export default function Home() {
         </div>
       </div>
 
-      {showSaveDialog && route && (
+      {showSaveDialog && currentRoute && (
         <SaveRouteDialog
-          route={route}
+          route={currentRoute}
           onClose={() => setShowSaveDialog(false)}
         />
       )}
