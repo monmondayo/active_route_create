@@ -25,12 +25,8 @@ const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
 const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: false })
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
 
-// Calculate how many routes to generate based on target distance
-const getRouteCount = (distance: number) => {
-  if (distance > 50) return 3  // Long routes: fewer options
-  if (distance > 30) return 5  // Medium routes
-  return 10                     // Short routes: more options
-}
+// Always generate 10 routes regardless of distance
+const getRouteCount = (_distance: number) => 10
 
 // Calculate target distance from settings
 const calculateDistance = (settings: RouteSettings): number => {
@@ -79,8 +75,8 @@ export default function Home() {
 
     const generatedRoutes: GeneratedRoute[] = []
 
-    // For longer routes, generate in parallel batches
-    const batchSize = distance > 30 ? 2 : 3
+    // Generate routes in larger parallel batches for speed
+    const batchSize = 5
 
     for (let i = 0; i < targetCount; i += batchSize) {
       const batch = Math.min(batchSize, targetCount - i)
@@ -107,9 +103,9 @@ export default function Home() {
         console.error('Route generation error:', error)
       }
 
-      // Short delay between batches (reduced from 500ms)
+      // Minimal delay between batches for rate limiting
       if (i + batch < targetCount) {
-        await new Promise(resolve => setTimeout(resolve, 200))
+        await new Promise(resolve => setTimeout(resolve, 50))
       }
     }
 
