@@ -12,11 +12,12 @@ interface Props {
   onMapClick?: (point: LatLng) => void
 }
 
-function SetViewOnChange({ center, zoom }: { center: LatLng; zoom: number }) {
+function SetViewOnChange({ center }: { center: LatLng }) {
   const map = useMap()
   useEffect(() => {
-    map.setView([center.lat, center.lng], zoom)
-  }, [center, zoom, map])
+    // Preserve current zoom level when center changes
+    map.setView([center.lat, center.lng], map.getZoom())
+  }, [center, map])
   return null
 }
 
@@ -43,7 +44,7 @@ export default function MapContainer({ center, zoom = 13, children, onMapClick }
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <SetViewOnChange center={center} zoom={zoom} />
+      <SetViewOnChange center={center} />
       <MapClickHandler onMapClick={onMapClick} />
       {children}
     </LeafletMap>

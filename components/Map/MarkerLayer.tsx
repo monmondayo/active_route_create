@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
-import { Marker, Popup, useMap } from 'react-leaflet'
+import { Marker, Popup } from 'react-leaflet'
 import L from 'leaflet'
 import { LatLng } from '@/lib/types'
 
@@ -24,13 +23,6 @@ interface Props {
 }
 
 export default function MarkerLayer({ position, label, draggable = false, onDragEnd }: Props) {
-  const map = useMap()
-
-  useEffect(() => {
-    // Center map on marker when position changes
-    map.setView([position.lat, position.lng], map.getZoom())
-  }, [position, map])
-
   const handleDragEnd = (e: L.DragEndEvent) => {
     if (onDragEnd) {
       const latlng = e.target.getLatLng()
