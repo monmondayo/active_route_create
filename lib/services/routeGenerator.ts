@@ -31,57 +31,71 @@ function getRouteHash(geometry: GeoJSON.LineString): string {
   return samples.join('|')
 }
 
-// Check if a route is similar to existing routes (optimized)
+// Check if two routes are similar (stricter check)
+function areRoutesSimilar(route1: GeneratedRoute, route2: GeneratedRoute): boolean {
+  // Quick check: if distances differ by more than 20%, they're different
+  const distanceDiff = Math.abs(route1.distance - route2.distance) / Math.max(route1.distance, route2.distance)
+  if (distanceDiff > 0.2) return false
+
+  const coords1 = route1.geometry.coordinates
+  const coords2 = route2.geometry.coordinates
+
+  // Sample 6 points from each route for comparison
+  const sampleCount = 6
+  let matchCount = 0
+
+  // Pre-sample route2 coordinates
+  const step2 = Math.max(1, Math.floor(coords2.length / 30))
+  const samples2: [number, number][] = []
+  for (let j = 0; j < coords2.length; j += step2) {
+    samples2.push(coords2[j] as [number, number])
+  }
+
+  for (let i = 0; i < sampleCount; i++) {
+    const idx1 = Math.floor((i / sampleCount) * coords1.length)
+    const [lng1, lat1] = coords1[idx1]
+
+    // Check if this point is close to any point in route2
+    for (const [lng2, lat2] of samples2) {
+      const latDiff = Math.abs(lat1 - lat2)
+      const lngDiff = Math.abs(lng1 - lng2)
+
+      // Within ~100m
+      if (latDiff < 0.001 && lngDiff < 0.001) {
+        matchCount++
+        break
+      }
+    }
+  }
+
+  // If more than 50% of sample points match, consider it a duplicate
+  return matchCount / sampleCount >= 0.5
+}
+
+// Check if a route is similar to any existing routes
 function isSimilarToExisting(
   newRoute: GeneratedRoute,
   existingRoutes: GeneratedRoute[]
 ): boolean {
-  if (existingRoutes.length === 0) return false
-
-  const newCoords = newRoute.geometry.coordinates
-  const sampleCount = 4 // Reduced for faster comparison
-
   for (const existing of existingRoutes) {
-    const existingCoords = existing.geometry.coordinates
-
-    // Quick check: if distances are very different, they're not duplicates
-    const distanceDiff = Math.abs(newRoute.distance - existing.distance) / existing.distance
-    if (distanceDiff > 0.3) continue
-
-    // Sample and compare coordinates (optimized)
-    let matchCount = 0
-    const existingSamples: [number, number][] = []
-
-    // Pre-sample existing route coordinates
-    const existingStep = Math.max(1, Math.floor(existingCoords.length / 20))
-    for (let j = 0; j < existingCoords.length; j += existingStep) {
-      existingSamples.push(existingCoords[j] as [number, number])
-    }
-
-    for (let i = 0; i < sampleCount; i++) {
-      const newIdx = Math.floor((i / sampleCount) * newCoords.length)
-      const [newLng, newLat] = newCoords[newIdx]
-
-      // Check against sampled points only
-      for (const [existLng, existLat] of existingSamples) {
-        const latDiff = Math.abs(newLat - existLat)
-        const lngDiff = Math.abs(newLng - existLng)
-
-        // Within ~150m (slightly increased threshold)
-        if (latDiff < 0.0015 && lngDiff < 0.0015) {
-          matchCount++
-          break
-        }
-      }
-    }
-
-    // If more than 50% of sample points match, consider it a duplicate
-    if (matchCount / sampleCount >= 0.5) {
+    if (areRoutesSimilar(newRoute, existing)) {
       return true
     }
   }
-
   return false
+}
+
+// Filter out duplicate routes from an array
+export function filterDuplicateRoutes(routes: GeneratedRoute[]): GeneratedRoute[] {
+  const uniqueRoutes: GeneratedRoute[] = []
+
+  for (const route of routes) {
+    if (!isSimilarToExisting(route, uniqueRoutes)) {
+      uniqueRoutes.push(route)
+    }
+  }
+
+  return uniqueRoutes
 }
 
 export async function generateRoute(

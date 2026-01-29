@@ -14,7 +14,7 @@ import CollapsibleSection from '@/components/Controls/CollapsibleSection'
 import RouteStats from '@/components/RouteInfo/RouteStats'
 import SaveRouteDialog from '@/components/SaveRouteDialog'
 import Header from '@/components/Header'
-import { generateUniqueRoute } from '@/lib/services/routeGenerator'
+import { generateUniqueRoute, filterDuplicateRoutes } from '@/lib/services/routeGenerator'
 import { generateGoogleMapsUrl, generateGpxContent, downloadFile } from '@/lib/utils/exportRoute'
 
 const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
@@ -92,12 +92,16 @@ export default function Home() {
 
       try {
         const results = await Promise.all(promises)
-        for (const route of results) {
-          if (route) {
-            generatedRoutes.push(route)
-            setRoutes([...generatedRoutes])
-          }
+        const validResults = results.filter((r): r is GeneratedRoute => r !== null)
+
+        // Filter duplicates within this batch and against existing routes
+        const uniqueResults = filterDuplicateRoutes([...generatedRoutes, ...validResults])
+        const newRoutes = uniqueResults.slice(generatedRoutes.length)
+
+        for (const route of newRoutes) {
+          generatedRoutes.push(route)
         }
+        setRoutes([...generatedRoutes])
         setGenerationProgress(Math.min(i + batch, targetCount))
       } catch (error) {
         console.error('Route generation error:', error)
