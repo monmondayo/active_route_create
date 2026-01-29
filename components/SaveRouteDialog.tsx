@@ -62,8 +62,8 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
 
   if (!isSignedIn) {
     return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-        <div className="bg-white p-6 rounded-lg max-w-md mx-4">
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]">
+        <div className="bg-white p-6 rounded-lg max-w-md mx-4 shadow-xl">
           <h2 className="text-xl font-bold mb-4">Save Route</h2>
           <p className="mb-4">Please sign in to save routes</p>
           <div className="flex gap-2">
@@ -86,8 +86,8 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white p-6 rounded-lg max-w-md w-full mx-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]">
+      <div className="bg-white p-6 rounded-lg max-w-md w-full mx-4 shadow-xl">
         <h2 className="text-xl font-bold mb-4">Save Route</h2>
 
         <div className="mb-4">

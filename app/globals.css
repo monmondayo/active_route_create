@@ -22,6 +22,12 @@ body {
 .leaflet-container {
   width: 100%;
   height: 100%;
+  z-index: 1;
+}
+
+/* Ensure Leaflet controls don't overlap modals */
+.leaflet-control-container {
+  z-index: 100;
 }
 
 /* Custom scrollbar */
