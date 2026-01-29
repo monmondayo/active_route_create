@@ -1,36 +1,189 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RouteLoop
 
-## Getting Started
+出発地点から指定距離で戻ってくる周回ルート（ランニング/サイクリング）を自動生成するWebアプリケーション。
 
-First, run the development server:
+## 機能
+
+- **ルート自動生成**: 出発地点に戻る周回ルートを自動生成
+- **出発地点設定**: 地図クリック、住所検索、現在地取得の3通り
+- **距離指定**: 1km〜50kmの範囲で指定可能
+- **アクティビティ選択**: ランニング / サイクリング
+- **景観傾向**: 川沿い、公園、市街地、住宅地、おまかせ（ランダム）
+- **ルート保存**: ログインユーザーはルートを保存・管理可能
+- **何度でも再生成**: 気に入るルートが見つかるまで何度でも生成可能
+
+## 技術スタック
+
+| カテゴリ | 技術 |
+|---------|------|
+| フレームワーク | Next.js 14 (App Router) |
+| 言語 | TypeScript |
+| スタイリング | Tailwind CSS |
+| 地図 | Leaflet + React-Leaflet |
+| 認証 | Clerk |
+| データベース | Turso (libSQL) |
+| ORM | Drizzle ORM |
+| ルーティングAPI | OSRM (Open Source Routing Machine) |
+| ジオコーディング | Nominatim |
+| POIデータ | Overpass API |
+
+## セットアップ
+
+### 1. 依存パッケージのインストール
+
+```bash
+npm install
+```
+
+### 2. 環境変数の設定
+
+`.env.local.example` を `.env.local` にコピーし、各値を設定:
+
+```bash
+cp .env.local.example .env.local
+```
+
+```env
+# Turso Database
+TURSO_DATABASE_URL="libsql://your-database.turso.io"
+TURSO_AUTH_TOKEN="your-auth-token"
+
+# Clerk Authentication
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_..."
+CLERK_SECRET_KEY="sk_test_..."
+NEXT_PUBLIC_CLERK_SIGN_IN_URL="/sign-in"
+NEXT_PUBLIC_CLERK_SIGN_UP_URL="/sign-up"
+NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL="/"
+NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL="/"
+
+# App Config
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
+```
+
+### 3. Tursoデータベースの作成
+
+```bash
+# Turso CLIのインストール
+curl -sSfL https://get.tur.so/install.sh | bash
+
+# ログイン
+turso auth login
+
+# データベース作成
+turso db create routeloop-db --location nrt
+
+# 接続情報の確認
+turso db show routeloop-db
+
+# トークン生成
+turso db tokens create routeloop-db
+```
+
+### 4. データベーススキーマの適用
+
+```bash
+npm run db:push
+```
+
+### 5. 開発サーバーの起動
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+[http://localhost:3000](http://localhost:3000) でアプリにアクセス。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## コマンド
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| コマンド | 説明 |
+|---------|------|
+| `npm run dev` | 開発サーバー起動 |
+| `npm run build` | プロダクションビルド |
+| `npm run start` | プロダクションサーバー起動 |
+| `npm run lint` | ESLintによるコードチェック |
+| `npm run db:generate` | マイグレーションファイル生成 |
+| `npm run db:push` | スキーマをデータベースに適用 |
+| `npm run db:studio` | Drizzle Studio起動 |
 
-## Learn More
+## ディレクトリ構成
 
-To learn more about Next.js, take a look at the following resources:
+```
+routeloop/
+├── app/
+│   ├── (auth)/                 # 認証ページ
+│   │   ├── sign-in/
+│   │   └── sign-up/
+│   ├── api/routes/             # API エンドポイント
+│   │   ├── save/               # ルート保存
+│   │   ├── list/               # ルート一覧取得
+│   │   ├── [id]/               # ルート詳細・削除・更新
+│   │   └── public/             # 公開ルート取得
+│   ├── saved/                  # 保存済みルート一覧ページ
+│   ├── layout.tsx
+│   ├── page.tsx                # メインページ
+│   └── globals.css
+├── components/
+│   ├── Map/                    # 地図コンポーネント
+│   │   ├── MapContainer.tsx
+│   │   ├── RouteLayer.tsx
+│   │   └── MarkerLayer.tsx
+│   ├── Controls/               # 入力コントロール
+│   │   ├── LocationInput.tsx
+│   │   ├── ActivitySelector.tsx
+│   │   ├── DistanceInput.tsx
+│   │   ├── ScenerySelector.tsx
+│   │   └── GenerateButton.tsx
+│   ├── RouteInfo/
+│   │   └── RouteStats.tsx
+│   ├── SaveRouteDialog.tsx
+│   └── Header.tsx
+├── lib/
+│   ├── db/                     # データベース設定
+│   │   ├── index.ts
+│   │   └── schema.ts
+│   ├── services/               # 外部APIサービス
+│   │   ├── osrm.ts
+│   │   ├── nominatim.ts
+│   │   ├── overpass.ts
+│   │   └── routeGenerator.ts
+│   ├── utils/
+│   │   └── geoCalculations.ts
+│   └── types.ts
+├── middleware.ts               # Clerk認証ミドルウェア
+├── drizzle.config.ts
+└── package.json
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 外部サービス
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Clerk (認証)
 
-## Deploy on Vercel
+1. [Clerk Dashboard](https://dashboard.clerk.com) でアカウント作成
+2. 新規アプリケーション作成
+3. API Keys をコピーして環境変数に設定
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Turso (データベース)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. [Turso](https://turso.tech) でアカウント作成
+2. CLIでデータベース作成
+3. 接続URL とトークンを環境変数に設定
+
+### 使用API（無料・登録不要）
+
+- **OSRM**: ルーティング計算
+- **Nominatim**: 住所検索・逆ジオコーディング
+- **Overpass**: OpenStreetMapのPOIデータ取得
+
+## デプロイ
+
+Vercelへのデプロイを推奨:
+
+```bash
+vercel
+```
+
+環境変数はVercelダッシュボードで設定してください。
+
+## ライセンス
+
+MIT
