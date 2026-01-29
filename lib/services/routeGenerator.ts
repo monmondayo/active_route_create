@@ -11,8 +11,8 @@ const getMaxRetries = (distance: number) => {
   return 4
 }
 
-// Skip POI lookups for long routes to speed up generation
-const shouldUsePOIs = (distance: number) => distance <= 30
+// Skip POI lookups for long routes to speed up generation and avoid rate limiting
+const shouldUsePOIs = (distance: number) => distance <= 15
 
 // Generate a hash from route geometry for comparison
 function getRouteHash(geometry: GeoJSON.LineString): string {

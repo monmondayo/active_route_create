@@ -2,6 +2,19 @@ import { LatLng, Scenery } from '../types'
 
 const OVERPASS_BASE_URL = 'https://overpass-api.de/api/interpreter'
 
+// Cache for POI results to avoid rate limiting
+const poiCache = new Map<string, { data: LatLng[]; timestamp: number }>()
+const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+
+// Generate cache key based on location (rounded) and scenery
+function getCacheKey(center: LatLng, radius: number, scenery: Scenery): string {
+  // Round to 2 decimal places (~1km precision) for cache key
+  const lat = center.lat.toFixed(2)
+  const lng = center.lng.toFixed(2)
+  const r = Math.round(radius / 500) * 500 // Round to nearest 500m
+  return `${lat},${lng},${r},${scenery}`
+}
+
 export async function getPOIs(
   center: LatLng,
   radius: number, // meters
@@ -9,6 +22,13 @@ export async function getPOIs(
 ): Promise<LatLng[]> {
   if (scenery === 'random') {
     return []
+  }
+
+  // Check cache first
+  const cacheKey = getCacheKey(center, radius, scenery)
+  const cached = poiCache.get(cacheKey)
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+    return cached.data
   }
 
   const query = buildOverpassQuery(center, radius, scenery)
@@ -25,6 +45,8 @@ export async function getPOIs(
     // Check if response is OK
     if (!response.ok) {
       console.error('Overpass API error:', response.status, response.statusText)
+      // Return cached data if available, even if expired
+      if (cached) return cached.data
       return []
     }
 
@@ -32,13 +54,21 @@ export async function getPOIs(
     const contentType = response.headers.get('content-type')
     if (!contentType || !contentType.includes('application/json')) {
       console.error('Overpass API returned non-JSON response')
+      if (cached) return cached.data
       return []
     }
 
     const data = await response.json()
-    return extractPoints(data)
+    const points = extractPoints(data)
+
+    // Store in cache
+    poiCache.set(cacheKey, { data: points, timestamp: Date.now() })
+
+    return points
   } catch (error) {
     console.error('Overpass API error:', error)
+    // Return cached data if available
+    if (cached) return cached.data
     return []
   }
 }
