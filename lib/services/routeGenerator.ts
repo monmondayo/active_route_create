@@ -1,0 +1,171 @@
+import { v4 as uuidv4 } from 'uuid'
+import { RouteSettings, GeneratedRoute, LatLng } from '../types'
+import { generateCircularPoints, sortPointsByAngle } from '../utils/geoCalculations'
+import { getRoute } from './osrm'
+import { getPOIs } from './overpass'
+
+const MAX_RETRIES = 3
+
+export async function generateRoute(
+  settings: RouteSettings
+): Promise<GeneratedRoute | null> {
+  const { startPoint, targetDistance, activityType, scenery } = settings
+  const distance = targetDistance || calculateDistanceFromDuration(settings)
+
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    // Generate waypoints
+    const waypoints = await generateWaypoints(startPoint, distance, scenery, attempt)
+
+    if (waypoints.length === 0) {
+      continue
+    }
+
+    // Get route from OSRM
+    const routeWaypoints = [startPoint, ...waypoints, startPoint]
+    const route = await getRoute(routeWaypoints, activityType)
+
+    if (!route) {
+      continue
+    }
+
+    // Check distance tolerance (within 30%)
+    const routeDistanceKm = route.distance / 1000
+    const tolerance = distance * 0.3
+
+    if (Math.abs(routeDistanceKm - distance) > tolerance) {
+      // Adjust and retry
+      continue
+    }
+
+    return {
+      id: uuidv4(),
+      settings,
+      geometry: route.geometry as GeoJSON.LineString,
+      distance: route.distance,
+      duration: route.duration,
+      waypoints,
+      description: generateDescription(settings),
+      createdAt: new Date()
+    }
+  }
+
+  // Fallback: generate a simple circular route
+  return generateFallbackRoute(settings, distance)
+}
+
+async function generateWaypoints(
+  start: LatLng,
+  targetDistance: number,
+  scenery: string,
+  attempt: number
+): Promise<LatLng[]> {
+  // Calculate radius for circular route
+  // For a circuit with N waypoints, the total distance is approximately:
+  // 2 * radius * N * sin(PI/N) which is roughly 2 * PI * radius for large N
+  const numPoints = Math.floor(Math.random() * 3) + 4 // 4-6 points
+  const radius = targetDistance / (2 * Math.PI) * (0.8 + attempt * 0.1) // Adjust radius on retries
+
+  if (scenery === 'random') {
+    // Random circular route with variation
+    const startAngle = Math.random() * 360
+    const points = generateCircularPoints(start, radius, numPoints, startAngle)
+
+    // Add some randomness to the points
+    return points.map(p => ({
+      lat: p.lat + (Math.random() - 0.5) * 0.01,
+      lng: p.lng + (Math.random() - 0.5) * 0.01
+    }))
+  }
+
+  // POI-based route
+  const pois = await getPOIs(start, radius * 1000, scenery as 'river' | 'park' | 'urban' | 'residential' | 'random')
+
+  if (pois.length < 3) {
+    // Fallback to random if not enough POIs
+    const startAngle = Math.random() * 360
+    return generateCircularPoints(start, radius, numPoints, startAngle)
+  }
+
+  // Select random POIs and sort by angle for a circular route
+  const numToSelect = Math.min(pois.length, numPoints)
+  const selected = selectRandomPoints(pois, numToSelect)
+
+  // Sort points by angle from start to create a proper loop
+  return sortPointsByAngle(start, selected)
+}
+
+function selectRandomPoints(points: LatLng[], count: number): LatLng[] {
+  const shuffled = [...points].sort(() => Math.random() - 0.5)
+  return shuffled.slice(0, count)
+}
+
+function calculateDistanceFromDuration(settings: RouteSettings): number {
+  if (!settings.targetDuration) return 5 // Default 5km
+
+  // Average speeds in km/h
+  const avgSpeed = settings.activityType === 'foot' ? 10 : 20
+  return (settings.targetDuration / 60) * avgSpeed
+}
+
+function generateDescription(settings: RouteSettings): string {
+  const { scenery, activityType } = settings
+  const activity = activityType === 'foot' ? 'Running' : 'Cycling'
+
+  const sceneryDesc: Record<string, string> = {
+    river: 'along the river',
+    park: 'through parks and green spaces',
+    urban: 'through the city center',
+    residential: 'through residential areas',
+    random: 'with varied scenery'
+  }
+
+  return `${activity} route ${sceneryDesc[scenery]}`
+}
+
+async function generateFallbackRoute(
+  settings: RouteSettings,
+  distance: number
+): Promise<GeneratedRoute | null> {
+  const { startPoint, activityType } = settings
+
+  // Generate a simple square route
+  const sideLength = distance / 4
+  const radius = sideLength / Math.sqrt(2)
+
+  const waypoints = generateCircularPoints(startPoint, radius, 4, 45)
+
+  const route = await getRoute([startPoint, ...waypoints, startPoint], activityType)
+
+  if (!route) {
+    return null
+  }
+
+  return {
+    id: uuidv4(),
+    settings,
+    geometry: route.geometry as GeoJSON.LineString,
+    distance: route.distance,
+    duration: route.duration,
+    waypoints,
+    description: generateDescription(settings),
+    createdAt: new Date()
+  }
+}
+
+export async function generateMultipleRoutes(
+  settings: RouteSettings,
+  count: number = 3
+): Promise<GeneratedRoute[]> {
+  const routes: GeneratedRoute[] = []
+
+  for (let i = 0; i < count; i++) {
+    const route = await generateRoute(settings)
+    if (route) {
+      routes.push(route)
+    }
+    // Add delay to avoid rate limiting
+    await new Promise(resolve => setTimeout(resolve, 1000))
+  }
+
+  return routes
+}
