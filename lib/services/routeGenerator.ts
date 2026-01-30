@@ -4,8 +4,8 @@ import { generateCircularPoints, sortPointsByAngle } from '../utils/geoCalculati
 import { getRoute } from './osrm'
 import { getPOIs } from './overpass'
 
-// Fewer retries for faster generation
-const getMaxRetries = (_distance: number) => 2
+// Retries for route generation
+const getMaxRetries = (_distance: number) => 3
 
 // Skip POI lookups for long routes to speed up generation and avoid rate limiting
 const shouldUsePOIs = (distance: number) => distance <= 15
@@ -118,9 +118,9 @@ export async function generateRoute(
       continue
     }
 
-    // Check distance tolerance (within 30%)
+    // Check distance tolerance (within 40%)
     const routeDistanceKm = route.distance / 1000
-    const tolerance = distance * 0.3
+    const tolerance = distance * 0.4
 
     if (Math.abs(routeDistanceKm - distance) > tolerance) {
       // Adjust and retry
@@ -276,8 +276,8 @@ export async function generateUniqueRoute(
   settings: RouteSettings,
   existingRoutes: GeneratedRoute[]
 ): Promise<GeneratedRoute | null> {
-  // Fast path: just 2 attempts for speed
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Try up to 3 times to find a unique route
+  for (let attempt = 0; attempt < 3; attempt++) {
     const route = await generateRoute(settings)
 
     if (!route) continue
@@ -288,6 +288,6 @@ export async function generateUniqueRoute(
     }
   }
 
-  // If we can't find a unique route, return the last generated one if valid
+  // Last attempt: always return even if similar
   return await generateRoute(settings)
 }
