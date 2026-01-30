@@ -1,241 +1,53 @@
 import { v4 as uuidv4 } from 'uuid'
 import { RouteSettings, GeneratedRoute, LatLng } from '../types'
-import { generateCircularPoints, sortPointsByAngle } from '../utils/geoCalculations'
+import { generateCircularPoints } from '../utils/geoCalculations'
 import { getRoute } from './osrm'
-import { getPOIs } from './overpass'
 
-// Retries for route generation
-const getMaxRetries = (_distance: number) => 3
+// Route shape patterns for variety
+type RouteShape = 'circle' | 'teardrop' | 'figure8' | 'triangle' | 'square'
 
-// Skip POI lookups for long routes to speed up generation and avoid rate limiting
-const shouldUsePOIs = (distance: number) => distance <= 15
+const ROUTE_SHAPES: RouteShape[] = ['circle', 'teardrop', 'figure8', 'triangle', 'square']
 
-// Generate a hash from route geometry for comparison
-function getRouteHash(geometry: GeoJSON.LineString): string {
-  const coords = geometry.coordinates
-  // Sample 10 points evenly from the route
-  const sampleCount = Math.min(10, coords.length)
-  const step = Math.floor(coords.length / sampleCount)
-  const samples: string[] = []
-
-  for (let i = 0; i < sampleCount; i++) {
-    const [lng, lat] = coords[i * step]
-    // Round to 4 decimal places (~11m precision)
-    samples.push(`${lat.toFixed(4)},${lng.toFixed(4)}`)
-  }
-
-  return samples.join('|')
-}
-
-// Check if two routes are similar (stricter check)
-function areRoutesSimilar(route1: GeneratedRoute, route2: GeneratedRoute): boolean {
-  // Quick check: if distances differ by more than 20%, they're different
-  const distanceDiff = Math.abs(route1.distance - route2.distance) / Math.max(route1.distance, route2.distance)
-  if (distanceDiff > 0.2) return false
-
-  const coords1 = route1.geometry.coordinates
-  const coords2 = route2.geometry.coordinates
-
-  // Sample 6 points from each route for comparison
-  const sampleCount = 6
-  let matchCount = 0
-
-  // Pre-sample route2 coordinates
-  const step2 = Math.max(1, Math.floor(coords2.length / 30))
-  const samples2: [number, number][] = []
-  for (let j = 0; j < coords2.length; j += step2) {
-    samples2.push(coords2[j] as [number, number])
-  }
-
-  for (let i = 0; i < sampleCount; i++) {
-    const idx1 = Math.floor((i / sampleCount) * coords1.length)
-    const [lng1, lat1] = coords1[idx1]
-
-    // Check if this point is close to any point in route2
-    for (const [lng2, lat2] of samples2) {
-      const latDiff = Math.abs(lat1 - lat2)
-      const lngDiff = Math.abs(lng1 - lng2)
-
-      // Within ~100m
-      if (latDiff < 0.001 && lngDiff < 0.001) {
-        matchCount++
-        break
-      }
-    }
-  }
-
-  // If more than 50% of sample points match, consider it a duplicate
-  return matchCount / sampleCount >= 0.5
-}
-
-// Check if a route is similar to any existing routes
-function isSimilarToExisting(
-  newRoute: GeneratedRoute,
-  existingRoutes: GeneratedRoute[]
-): boolean {
-  for (const existing of existingRoutes) {
-    if (areRoutesSimilar(newRoute, existing)) {
-      return true
-    }
-  }
-  return false
-}
-
-// Filter out duplicate routes from an array
-export function filterDuplicateRoutes(routes: GeneratedRoute[]): GeneratedRoute[] {
-  const uniqueRoutes: GeneratedRoute[] = []
-
-  for (const route of routes) {
-    if (!isSimilarToExisting(route, uniqueRoutes)) {
-      uniqueRoutes.push(route)
-    }
-  }
-
-  return uniqueRoutes
-}
-
-export async function generateRoute(
-  settings: RouteSettings
-): Promise<GeneratedRoute | null> {
-  const { startPoint, activityType, scenery } = settings
-  const distance = calculateTargetDistance(settings)
-  const maxRetries = getMaxRetries(distance)
-
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    // Generate waypoints - skip POIs for long routes
-    const useScenery = shouldUsePOIs(distance) ? scenery : 'random'
-    const waypoints = await generateWaypoints(startPoint, distance, useScenery, attempt)
-
-    if (waypoints.length === 0) {
-      continue
-    }
-
-    // Get route from OSRM
-    const routeWaypoints = [startPoint, ...waypoints, startPoint]
-    const route = await getRoute(routeWaypoints, activityType)
-
-    if (!route) {
-      continue
-    }
-
-    // Check distance tolerance (within 40%)
-    const routeDistanceKm = route.distance / 1000
-    const tolerance = distance * 0.4
-
-    if (Math.abs(routeDistanceKm - distance) > tolerance) {
-      // Adjust and retry
-      continue
-    }
-
-    return {
-      id: uuidv4(),
-      settings,
-      geometry: route.geometry as GeoJSON.LineString,
-      distance: route.distance,
-      duration: route.duration,
-      waypoints,
-      description: generateDescription(settings),
-      createdAt: new Date()
-    }
-  }
-
-  // Fallback: generate a simple circular route
-  return generateFallbackRoute(settings, distance)
-}
-
-async function generateWaypoints(
-  start: LatLng,
-  targetDistance: number,
-  scenery: string,
-  attempt: number
-): Promise<LatLng[]> {
-  // Calculate radius for circular route
-  // For a circuit with N waypoints, the total distance is approximately:
-  // 2 * radius * N * sin(PI/N) which is roughly 2 * PI * radius for large N
-  const numPoints = Math.floor(Math.random() * 3) + 4 // 4-6 points
-  const radius = targetDistance / (2 * Math.PI) * (0.8 + attempt * 0.1) // Adjust radius on retries
-
-  if (scenery === 'random') {
-    // Random circular route with variation
-    const startAngle = Math.random() * 360
-    const points = generateCircularPoints(start, radius, numPoints, startAngle)
-
-    // Add some randomness to the points
-    return points.map(p => ({
-      lat: p.lat + (Math.random() - 0.5) * 0.01,
-      lng: p.lng + (Math.random() - 0.5) * 0.01
-    }))
-  }
-
-  // POI-based route
-  const pois = await getPOIs(start, radius * 1000, scenery as 'river' | 'park' | 'urban' | 'residential' | 'random')
-
-  if (pois.length < 3) {
-    // Fallback to random if not enough POIs
-    const startAngle = Math.random() * 360
-    return generateCircularPoints(start, radius, numPoints, startAngle)
-  }
-
-  // Select random POIs and sort by angle for a circular route
-  const numToSelect = Math.min(pois.length, numPoints)
-  const selected = selectRandomPoints(pois, numToSelect)
-
-  // Sort points by angle from start to create a proper loop
-  return sortPointsByAngle(start, selected)
-}
-
-function selectRandomPoints(points: LatLng[], count: number): LatLng[] {
-  const shuffled = [...points].sort(() => Math.random() - 0.5)
-  return shuffled.slice(0, count)
-}
-
-function calculateTargetDistance(settings: RouteSettings): number {
-  const { targetMode, targetDistance, targetDuration, activityType, runningPace, cyclingSpeed } = settings
-
-  if (targetMode === 'distance') {
-    return targetDistance || 5
-  }
-
-  // Time mode: calculate distance based on user's speed settings
-  const durationMinutes = targetDuration || 60
-
-  if (activityType === 'foot') {
-    // Running: pace is min/km, so distance = duration / pace
-    return durationMinutes / runningPace
-  } else {
-    // Cycling: speed is km/h, so distance = (duration/60) * speed
-    return (durationMinutes / 60) * cyclingSpeed
-  }
-}
-
-function generateDescription(settings: RouteSettings): string {
-  const { scenery, activityType } = settings
-  const activity = activityType === 'foot' ? 'Running' : 'Cycling'
-
-  const sceneryDesc: Record<string, string> = {
-    river: 'along the river',
-    park: 'through parks and green spaces',
-    urban: 'through the city center',
-    residential: 'through residential areas',
-    random: 'with varied scenery'
-  }
-
-  return `${activity} route ${sceneryDesc[scenery]}`
-}
-
-async function generateFallbackRoute(
+/**
+ * Generate all routes in parallel with different directions
+ * This is the main high-speed generation function
+ */
+export async function generateAllRoutes(
   settings: RouteSettings,
-  distance: number
+  count: number = 10
+): Promise<GeneratedRoute[]> {
+  const distance = calculateTargetDistance(settings)
+  const angleStep = 360 / count
+
+  // Generate all routes in parallel with different starting angles
+  const promises = Array.from({ length: count }, (_, i) => {
+    const startAngle = i * angleStep
+    const shape = ROUTE_SHAPES[i % ROUTE_SHAPES.length]
+    return generateRouteWithDirection(settings, distance, startAngle, shape)
+  })
+
+  const results = await Promise.all(promises)
+  return results.filter((r): r is GeneratedRoute => r !== null)
+}
+
+/**
+ * Generate a single route in a specific direction with a specific shape
+ */
+async function generateRouteWithDirection(
+  settings: RouteSettings,
+  distance: number,
+  startAngle: number,
+  shape: RouteShape
 ): Promise<GeneratedRoute | null> {
   const { startPoint, activityType } = settings
+  const radius = distance / (2 * Math.PI)
 
-  // Generate a simple square route
-  const sideLength = distance / 4
-  const radius = sideLength / Math.sqrt(2)
+  // Generate waypoints based on shape and direction
+  const waypoints = generateShapedWaypoints(startPoint, radius, startAngle, shape)
 
-  const waypoints = generateCircularPoints(startPoint, radius, 4, 45)
-
-  const route = await getRoute([startPoint, ...waypoints, startPoint], activityType)
+  // Get route from OSRM (single call, no retry)
+  const routePoints = [startPoint, ...waypoints, startPoint]
+  const route = await getRoute(routePoints, activityType)
 
   if (!route) {
     return null
@@ -248,46 +60,175 @@ async function generateFallbackRoute(
     distance: route.distance,
     duration: route.duration,
     waypoints,
-    description: generateDescription(settings),
+    description: generateDescription(settings, startAngle),
     createdAt: new Date()
   }
 }
 
-export async function generateMultipleRoutes(
-  settings: RouteSettings,
-  count: number = 3
-): Promise<GeneratedRoute[]> {
-  const routes: GeneratedRoute[] = []
+/**
+ * Generate waypoints for different route shapes
+ */
+function generateShapedWaypoints(
+  start: LatLng,
+  radius: number,
+  startAngle: number,
+  shape: RouteShape
+): LatLng[] {
+  switch (shape) {
+    case 'circle':
+      return generateCircleWaypoints(start, radius, startAngle, 5)
 
-  for (let i = 0; i < count; i++) {
-    const route = await generateRoute(settings)
-    if (route) {
-      routes.push(route)
-    }
-    // Add delay to avoid rate limiting
-    await new Promise(resolve => setTimeout(resolve, 1000))
+    case 'teardrop':
+      return generateTeardropWaypoints(start, radius, startAngle)
+
+    case 'figure8':
+      return generateFigure8Waypoints(start, radius, startAngle)
+
+    case 'triangle':
+      return generateCircleWaypoints(start, radius, startAngle, 3)
+
+    case 'square':
+      return generateCircleWaypoints(start, radius, startAngle, 4)
+
+    default:
+      return generateCircleWaypoints(start, radius, startAngle, 5)
   }
-
-  return routes
 }
 
-// Generate a unique route that's not similar to existing routes
-export async function generateUniqueRoute(
-  settings: RouteSettings,
-  existingRoutes: GeneratedRoute[]
-): Promise<GeneratedRoute | null> {
-  // Try up to 3 times to find a unique route
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const route = await generateRoute(settings)
+/**
+ * Generate circular waypoints with randomness
+ */
+function generateCircleWaypoints(
+  start: LatLng,
+  radius: number,
+  startAngle: number,
+  numPoints: number
+): LatLng[] {
+  const points = generateCircularPoints(start, radius, numPoints, startAngle)
 
-    if (!route) continue
+  // Add slight randomness for natural variation
+  return points.map(p => ({
+    lat: p.lat + (Math.random() - 0.5) * 0.005,
+    lng: p.lng + (Math.random() - 0.5) * 0.005
+  }))
+}
 
-    // Skip duplicate check for first few routes (faster initial generation)
-    if (existingRoutes.length < 3 || !isSimilarToExisting(route, existingRoutes)) {
-      return route
-    }
+/**
+ * Generate teardrop shaped route (elongated in one direction)
+ */
+function generateTeardropWaypoints(
+  start: LatLng,
+  radius: number,
+  startAngle: number
+): LatLng[] {
+  const points: LatLng[] = []
+  const angleRad = (startAngle * Math.PI) / 180
+
+  // Teardrop: go far in one direction, curve back
+  const farPoint = offsetPoint(start, radius * 1.5, angleRad)
+  const leftPoint = offsetPoint(start, radius * 0.7, angleRad + Math.PI / 2)
+  const rightPoint = offsetPoint(start, radius * 0.7, angleRad - Math.PI / 2)
+
+  points.push(leftPoint)
+  points.push(farPoint)
+  points.push(rightPoint)
+
+  return points.map(p => ({
+    lat: p.lat + (Math.random() - 0.5) * 0.003,
+    lng: p.lng + (Math.random() - 0.5) * 0.003
+  }))
+}
+
+/**
+ * Generate figure-8 shaped route
+ */
+function generateFigure8Waypoints(
+  start: LatLng,
+  radius: number,
+  startAngle: number
+): LatLng[] {
+  const points: LatLng[] = []
+  const angleRad = (startAngle * Math.PI) / 180
+  const smallRadius = radius * 0.6
+
+  // First loop
+  const center1 = offsetPoint(start, smallRadius, angleRad)
+  points.push(offsetPoint(center1, smallRadius * 0.8, angleRad + Math.PI / 2))
+  points.push(offsetPoint(center1, smallRadius * 0.8, angleRad + Math.PI))
+
+  // Second loop (opposite direction)
+  const center2 = offsetPoint(start, smallRadius, angleRad + Math.PI)
+  points.push(offsetPoint(center2, smallRadius * 0.8, angleRad - Math.PI / 2))
+  points.push(offsetPoint(center2, smallRadius * 0.8, angleRad))
+
+  return points.map(p => ({
+    lat: p.lat + (Math.random() - 0.5) * 0.003,
+    lng: p.lng + (Math.random() - 0.5) * 0.003
+  }))
+}
+
+/**
+ * Offset a point by distance and angle
+ */
+function offsetPoint(point: LatLng, distanceKm: number, angleRad: number): LatLng {
+  // Approximate conversion: 1 degree ≈ 111km at equator
+  const latOffset = (distanceKm / 111) * Math.cos(angleRad)
+  const lngOffset = (distanceKm / (111 * Math.cos(point.lat * Math.PI / 180))) * Math.sin(angleRad)
+
+  return {
+    lat: point.lat + latOffset,
+    lng: point.lng + lngOffset
+  }
+}
+
+function calculateTargetDistance(settings: RouteSettings): number {
+  const { targetMode, targetDistance, targetDuration, activityType, runningPace, cyclingSpeed } = settings
+
+  if (targetMode === 'distance') {
+    return targetDistance || 5
   }
 
-  // Last attempt: always return even if similar
-  return await generateRoute(settings)
+  const durationMinutes = targetDuration || 60
+
+  if (activityType === 'foot') {
+    return durationMinutes / runningPace
+  } else {
+    return (durationMinutes / 60) * cyclingSpeed
+  }
+}
+
+function generateDescription(settings: RouteSettings, angle: number): string {
+  const { activityType } = settings
+  const activity = activityType === 'foot' ? 'ランニング' : 'サイクリング'
+
+  // Direction based on angle
+  const directions = ['北', '北東', '東', '南東', '南', '南西', '西', '北西']
+  const dirIndex = Math.floor(((angle + 22.5) % 360) / 45)
+  const direction = directions[dirIndex]
+
+  return `${activity}コース（${direction}方面）`
+}
+
+// Legacy exports for compatibility
+export async function generateRoute(settings: RouteSettings): Promise<GeneratedRoute | null> {
+  const routes = await generateAllRoutes(settings, 1)
+  return routes[0] || null
+}
+
+export async function generateUniqueRoute(
+  settings: RouteSettings,
+  _existingRoutes: GeneratedRoute[]
+): Promise<GeneratedRoute | null> {
+  return generateRoute(settings)
+}
+
+export function filterDuplicateRoutes(routes: GeneratedRoute[]): GeneratedRoute[] {
+  return routes // No filtering needed with direction-based generation
+}
+
+export async function generateMultipleRoutes(
+  settings: RouteSettings,
+  count: number = 10
+): Promise<GeneratedRoute[]> {
+  return generateAllRoutes(settings, count)
 }

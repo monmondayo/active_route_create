@@ -14,7 +14,7 @@ import CollapsibleSection from '@/components/Controls/CollapsibleSection'
 import RouteStats from '@/components/RouteInfo/RouteStats'
 import SaveRouteDialog from '@/components/SaveRouteDialog'
 import Header from '@/components/Header'
-import { generateUniqueRoute, filterDuplicateRoutes } from '@/lib/services/routeGenerator'
+import { generateAllRoutes } from '@/lib/services/routeGenerator'
 import { generateGoogleMapsUrl, generateGpxContent, downloadFile } from '@/lib/utils/exportRoute'
 
 const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
@@ -24,21 +24,6 @@ const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
 
 const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: false })
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
-
-// Always generate 10 routes regardless of distance
-const getRouteCount = (_distance: number) => 10
-
-// Calculate target distance from settings
-const calculateDistance = (settings: RouteSettings): number => {
-  if (settings.targetMode === 'distance') {
-    return settings.targetDistance || 5
-  }
-  const durationMinutes = settings.targetDuration || 60
-  if (settings.activityType === 'foot') {
-    return durationMinutes / settings.runningPace
-  }
-  return (durationMinutes / 60) * settings.cyclingSpeed
-}
 
 export default function Home() {
   const [settings, setSettings] = useState<RouteSettings>({
@@ -69,51 +54,21 @@ export default function Home() {
     setRoutes([])
     setCurrentIndex(0)
 
-    const distance = calculateDistance(settings)
-    const targetCount = getRouteCount(distance)
+    const targetCount = 10
     setRouteCount(targetCount)
 
-    const generatedRoutes: GeneratedRoute[] = []
-    const batchSize = 5
-    let totalAttempts = 0
-    const maxAttempts = 30 // Prevent infinite loop
+    try {
+      // Generate all 10 routes in parallel (single call)
+      const generatedRoutes = await generateAllRoutes(settings, targetCount)
+      setRoutes(generatedRoutes)
+      setGenerationProgress(generatedRoutes.length)
 
-    // Keep generating until we reach target count or max attempts
-    while (generatedRoutes.length < targetCount && totalAttempts < maxAttempts) {
-      const remaining = targetCount - generatedRoutes.length
-      const batch = Math.min(batchSize, remaining)
-      const promises: Promise<GeneratedRoute | null>[] = []
-
-      for (let j = 0; j < batch; j++) {
-        promises.push(generateUniqueRoute(settings, generatedRoutes))
+      if (generatedRoutes.length === 0) {
+        alert('ルートを生成できませんでした。設定を変更してお試しください。')
       }
-      totalAttempts += batch
-
-      try {
-        const results = await Promise.all(promises)
-        const validResults = results.filter((r): r is GeneratedRoute => r !== null)
-
-        // Filter duplicates within this batch and against existing routes
-        const uniqueResults = filterDuplicateRoutes([...generatedRoutes, ...validResults])
-        const newRoutes = uniqueResults.slice(generatedRoutes.length)
-
-        for (const route of newRoutes) {
-          generatedRoutes.push(route)
-        }
-        setRoutes([...generatedRoutes])
-        setGenerationProgress(generatedRoutes.length)
-      } catch (error) {
-        console.error('Route generation error:', error)
-      }
-
-      // Minimal delay between batches
-      if (generatedRoutes.length < targetCount) {
-        await new Promise(resolve => setTimeout(resolve, 50))
-      }
-    }
-
-    if (generatedRoutes.length === 0) {
-      alert('ルートを生成できませんでした。設定を変更してお試しください。')
+    } catch (error) {
+      console.error('Route generation error:', error)
+      alert('ルート生成中にエラーが発生しました。')
     }
 
     setIsGenerating(false)
