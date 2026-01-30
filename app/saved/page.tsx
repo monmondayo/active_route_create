@@ -44,11 +44,26 @@ function toGeneratedRoute(route: ParsedRoute): GeneratedRoute {
   }
 }
 
+// 日付をフォーマットする関数
+function formatDate(date: Date): string {
+  return new Intl.DateTimeFormat('ja-JP', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
 export default function SavedRoutesPage() {
   const { isSignedIn, isLoaded } = useUser()
   const [routes, setRoutes] = useState<ParsedRoute[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedRoute, setSelectedRoute] = useState<ParsedRoute | null>(null)
+  const [editingRouteId, setEditingRouteId] = useState<string | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editDescription, setEditDescription] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
 
   useEffect(() => {
     if (!isSignedIn) return
@@ -79,6 +94,55 @@ export default function SavedRoutesPage() {
       }
     } catch {
       alert('ルートの削除に失敗しました')
+    }
+  }
+
+  const handleEditStart = (route: ParsedRoute, e: React.MouseEvent) => {
+    e.stopPropagation()
+    setEditingRouteId(route.id)
+    setEditName(route.name)
+    setEditDescription(route.description || '')
+  }
+
+  const handleEditCancel = () => {
+    setEditingRouteId(null)
+    setEditName('')
+    setEditDescription('')
+  }
+
+  const handleEditSave = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (!editName.trim()) {
+      alert('ルート名を入力してください')
+      return
+    }
+
+    setIsSaving(true)
+    try {
+      const response = await fetch(`/api/routes/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editName,
+          description: editDescription,
+        }),
+      })
+
+      if (response.ok) {
+        setRoutes(routes.map(r =>
+          r.id === id ? { ...r, name: editName, description: editDescription } : r
+        ))
+        if (selectedRoute?.id === id) {
+          setSelectedRoute({ ...selectedRoute, name: editName, description: editDescription })
+        }
+        setEditingRouteId(null)
+      } else {
+        throw new Error('Update failed')
+      }
+    } catch {
+      alert('ルートの更新に失敗しました')
+    } finally {
+      setIsSaving(false)
     }
   }
 
@@ -143,56 +207,113 @@ export default function SavedRoutesPage() {
                   }`}
                   onClick={() => setSelectedRoute(route)}
                 >
-                  <h3 className="font-bold text-lg mb-1">{route.name}</h3>
-                  {route.description && (
-                    <p className="text-sm text-gray-600 mb-2 line-clamp-2">{route.description}</p>
+                  {editingRouteId === route.id ? (
+                    // 編集モード
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <div className="mb-3">
+                        <label className="block text-sm font-medium mb-1">ルート名</label>
+                        <input
+                          type="text"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="w-full border rounded px-3 py-2 text-sm"
+                          placeholder="ルート名"
+                        />
+                      </div>
+                      <div className="mb-3">
+                        <label className="block text-sm font-medium mb-1">説明</label>
+                        <textarea
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          className="w-full border rounded px-3 py-2 text-sm"
+                          placeholder="説明（任意）"
+                          rows={2}
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={(e) => handleEditSave(route.id, e)}
+                          disabled={isSaving}
+                          className="flex-1 bg-blue-500 text-white py-1.5 rounded text-sm hover:bg-blue-600 disabled:bg-gray-300 transition-colors"
+                        >
+                          {isSaving ? '保存中...' : '保存'}
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleEditCancel()
+                          }}
+                          className="px-4 py-1.5 border rounded text-sm hover:bg-gray-50 transition-colors"
+                        >
+                          キャンセル
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    // 表示モード
+                    <>
+                      <h3 className="font-bold text-lg mb-1">{route.name}</h3>
+                      {route.description && (
+                        <p className="text-sm text-gray-600 mb-2 line-clamp-2">{route.description}</p>
+                      )}
+
+                      <div className="text-sm space-y-1 mb-3">
+                        <p>
+                          <span className="text-gray-500">距離:</span>{' '}
+                          {(route.distance / 1000).toFixed(2)} km
+                        </p>
+                        <p>
+                          <span className="text-gray-500">時間:</span>{' '}
+                          {Math.floor(route.duration / 60)}分
+                        </p>
+                        <p>
+                          <span className="text-gray-500">種類:</span>{' '}
+                          {route.activityType === 'foot' ? 'ランニング' : 'サイクリング'}
+                        </p>
+                        <p>
+                          <span className="text-gray-500">保存日時:</span>{' '}
+                          {formatDate(new Date(route.createdAt))}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          onClick={(e) => handleEditStart(route, e)}
+                          className="text-gray-600 hover:text-gray-800 text-sm transition-colors"
+                        >
+                          編集
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            window.open(generateGoogleMapsUrl(toGeneratedRoute(route)), '_blank')
+                          }}
+                          className="text-blue-500 hover:text-blue-700 text-sm transition-colors"
+                        >
+                          Google Maps
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            const gpx = generateGpxContent(toGeneratedRoute(route))
+                            downloadFile(gpx, `${route.name}.gpx`, 'application/gpx+xml')
+                          }}
+                          className="text-green-500 hover:text-green-700 text-sm transition-colors"
+                        >
+                          GPX
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleDelete(route.id)
+                          }}
+                          className="text-red-500 hover:text-red-700 text-sm transition-colors"
+                        >
+                          削除
+                        </button>
+                      </div>
+                    </>
                   )}
-
-                  <div className="text-sm space-y-1 mb-3">
-                    <p>
-                      <span className="text-gray-500">距離:</span>{' '}
-                      {(route.distance / 1000).toFixed(2)} km
-                    </p>
-                    <p>
-                      <span className="text-gray-500">時間:</span>{' '}
-                      {Math.floor(route.duration / 60)}分
-                    </p>
-                    <p>
-                      <span className="text-gray-500">種類:</span>{' '}
-                      {route.activityType === 'foot' ? 'ランニング' : 'サイクリング'}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        window.open(generateGoogleMapsUrl(toGeneratedRoute(route)), '_blank')
-                      }}
-                      className="text-blue-500 hover:text-blue-700 text-sm transition-colors"
-                    >
-                      Google Maps
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        const gpx = generateGpxContent(toGeneratedRoute(route))
-                        downloadFile(gpx, `${route.name}.gpx`, 'application/gpx+xml')
-                      }}
-                      className="text-green-500 hover:text-green-700 text-sm transition-colors"
-                    >
-                      GPX
-                    </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleDelete(route.id)
-                      }}
-                      className="text-red-500 hover:text-red-700 text-sm transition-colors"
-                    >
-                      削除
-                    </button>
-                  </div>
                 </div>
               ))}
             </div>
