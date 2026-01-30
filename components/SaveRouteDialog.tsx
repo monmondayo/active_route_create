@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useUser } from '@clerk/nextjs'
-import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { GeneratedRoute } from '@/lib/types'
 
 interface Props {
@@ -11,8 +11,46 @@ interface Props {
   onSaved?: () => void
 }
 
+// ローカルストレージのキー
+const PENDING_ROUTE_KEY = 'pendingRouteData'
+
+// 保留中のルートデータを保存する関数
+export function savePendingRoute(data: {
+  name: string
+  description: string
+  route: GeneratedRoute
+}) {
+  if (typeof window !== 'undefined') {
+    localStorage.setItem(PENDING_ROUTE_KEY, JSON.stringify(data))
+  }
+}
+
+// 保留中のルートデータを取得する関数
+export function getPendingRoute(): {
+  name: string
+  description: string
+  route: GeneratedRoute
+} | null {
+  if (typeof window === 'undefined') return null
+  const data = localStorage.getItem(PENDING_ROUTE_KEY)
+  if (!data) return null
+  try {
+    return JSON.parse(data)
+  } catch {
+    return null
+  }
+}
+
+// 保留中のルートデータを削除する関数
+export function clearPendingRoute() {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(PENDING_ROUTE_KEY)
+  }
+}
+
 export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
   const { isSignedIn } = useUser()
+  const router = useRouter()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -20,6 +58,13 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
   const handleSave = async () => {
     if (!name.trim()) {
       alert('ルート名を入力してください')
+      return
+    }
+
+    // 未ログインの場合、データを保存してログインページへ
+    if (!isSignedIn) {
+      savePendingRoute({ name, description, route })
+      router.push('/sign-in?redirect_url=/')
       return
     }
 
@@ -60,31 +105,6 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
     }
   }
 
-  if (!isSignedIn) {
-    return (
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]">
-        <div className="bg-white p-6 rounded-lg max-w-md mx-4 shadow-xl">
-          <h2 className="text-xl font-bold mb-4">ルートを保存</h2>
-          <p className="mb-4">ルートを保存するにはログインしてください</p>
-          <div className="flex gap-2">
-            <Link
-              href="/sign-in"
-              className="flex-1 bg-blue-500 text-white text-center py-2 rounded hover:bg-blue-600 transition-colors"
-            >
-              ログイン
-            </Link>
-            <button
-              onClick={onClose}
-              className="px-4 py-2 border rounded hover:bg-gray-50 transition-colors"
-            >
-              キャンセル
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]">
       <div className="bg-white p-6 rounded-lg max-w-md w-full mx-4 shadow-xl">
@@ -118,13 +138,19 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
           <p>種類: {route.settings.activityType === 'foot' ? 'ランニング' : 'サイクリング'}</p>
         </div>
 
+        {!isSignedIn && (
+          <div className="mb-4 text-sm text-amber-700 bg-amber-50 p-3 rounded border border-amber-200">
+            ルートを保存するにはログインが必要です。ルート名を入力後、ログイン画面に移動します。
+          </div>
+        )}
+
         <div className="flex gap-2">
           <button
             onClick={handleSave}
             disabled={isSaving}
             className="flex-1 bg-blue-500 text-white py-2 rounded hover:bg-blue-600 disabled:bg-gray-300 transition-colors"
           >
-            {isSaving ? '保存中...' : '保存'}
+            {isSaving ? '保存中...' : isSignedIn ? '保存' : 'ログインして保存'}
           </button>
           <button
             onClick={onClose}
