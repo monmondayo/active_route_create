@@ -25,12 +25,8 @@ const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
 const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: false })
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
 
-// Calculate how many routes to generate based on target distance
-const getRouteCount = (distance: number) => {
-  if (distance > 50) return 3  // Long routes: fewer options
-  if (distance > 30) return 5  // Medium routes
-  return 10                     // Short routes: more options
-}
+// Always generate 10 routes regardless of distance
+const getRouteCount = (_distance: number) => 10
 
 // Calculate target distance from settings
 const calculateDistance = (settings: RouteSettings): number => {
@@ -78,17 +74,20 @@ export default function Home() {
     setRouteCount(targetCount)
 
     const generatedRoutes: GeneratedRoute[] = []
+    const batchSize = 5
+    let totalAttempts = 0
+    const maxAttempts = 30 // Prevent infinite loop
 
-    // For longer routes, generate in parallel batches
-    const batchSize = distance > 30 ? 2 : 3
-
-    for (let i = 0; i < targetCount; i += batchSize) {
-      const batch = Math.min(batchSize, targetCount - i)
+    // Keep generating until we reach target count or max attempts
+    while (generatedRoutes.length < targetCount && totalAttempts < maxAttempts) {
+      const remaining = targetCount - generatedRoutes.length
+      const batch = Math.min(batchSize, remaining)
       const promises: Promise<GeneratedRoute | null>[] = []
 
       for (let j = 0; j < batch; j++) {
         promises.push(generateUniqueRoute(settings, generatedRoutes))
       }
+      totalAttempts += batch
 
       try {
         const results = await Promise.all(promises)
@@ -102,14 +101,14 @@ export default function Home() {
           generatedRoutes.push(route)
         }
         setRoutes([...generatedRoutes])
-        setGenerationProgress(Math.min(i + batch, targetCount))
+        setGenerationProgress(generatedRoutes.length)
       } catch (error) {
         console.error('Route generation error:', error)
       }
 
-      // Short delay between batches (reduced from 500ms)
-      if (i + batch < targetCount) {
-        await new Promise(resolve => setTimeout(resolve, 200))
+      // Minimal delay between batches
+      if (generatedRoutes.length < targetCount) {
+        await new Promise(resolve => setTimeout(resolve, 50))
       }
     }
 
