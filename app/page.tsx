@@ -17,6 +17,7 @@ import SaveRouteDialog, { getPendingRoute, clearPendingRoute } from '@/component
 import Header from '@/components/Header'
 import { generateAllRoutes } from '@/lib/services/routeGenerator'
 import { generateGoogleMapsUrl, generateGpxContent, downloadFile } from '@/lib/utils/exportRoute'
+import { simplifyRoute } from '@/lib/utils/routeSimplifier'
 
 const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
   ssr: false,
@@ -148,6 +149,15 @@ export default function Home() {
     })
   }
 
+  const handleSimplifyRoute = () => {
+    if (!currentRoute) return
+
+    const simplified = simplifyRoute(currentRoute)
+    const newRoutes = [...routes]
+    newRoutes[currentIndex] = simplified
+    setRoutes(newRoutes)
+  }
+
   return (
     <div className="flex flex-col h-screen">
       <Header />
@@ -253,6 +263,13 @@ export default function Home() {
               <RouteStats route={currentRoute} />
 
               <div className="mt-4 space-y-2">
+                <button
+                  onClick={handleSimplifyRoute}
+                  className="w-full bg-orange-500 hover:bg-orange-600 text-white py-2 rounded transition-colors"
+                >
+                  ルートを単純化
+                </button>
+
                 <button
                   onClick={() => setShowSaveDialog(true)}
                   className="w-full bg-green-500 hover:bg-green-600 text-white py-2 rounded transition-colors"
