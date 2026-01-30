@@ -2,20 +2,22 @@ import { GeneratedRoute, LatLng } from '../types'
 
 /**
  * Generate a Google Maps directions URL for the route
- * Note: Google Maps URL has a limit of ~10 waypoints for web URLs
+ * Uses actual route geometry points for more accurate reproduction
  */
 export function generateGoogleMapsUrl(route: GeneratedRoute): string {
   const { startPoint } = route.settings
-  const waypoints = route.waypoints
 
   // Start and end at the same point (circular route)
   const origin = `${startPoint.lat},${startPoint.lng}`
   const destination = origin
 
-  // Select up to 8 waypoints (Google Maps limit is about 10 total including origin/destination)
-  const selectedWaypoints = selectEvenlySpacedPoints(waypoints, 8)
+  // Extract waypoints from actual route geometry for better accuracy
+  const routeCoords = route.geometry.coordinates.map(([lng, lat]) => ({ lat, lng }))
+
+  // Select up to 9 waypoints from the actual route (Google Maps limit)
+  const selectedWaypoints = selectEvenlySpacedPoints(routeCoords, 9)
   const waypointsParam = selectedWaypoints
-    .map(wp => `${wp.lat},${wp.lng}`)
+    .map(wp => `${wp.lat.toFixed(6)},${wp.lng.toFixed(6)}`)
     .join('|')
 
   const travelMode = route.settings.activityType === 'foot' ? 'walking' : 'bicycling'
