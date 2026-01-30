@@ -1,16 +1,10 @@
 import { v4 as uuidv4 } from 'uuid'
 import { RouteSettings, GeneratedRoute, LatLng } from '../types'
-import { generateCircularPoints } from '../utils/geoCalculations'
 import { getRoute } from './osrm'
-
-// Route shape patterns for variety
-type RouteShape = 'circle' | 'teardrop' | 'figure8' | 'triangle' | 'square'
-
-const ROUTE_SHAPES: RouteShape[] = ['circle', 'teardrop', 'figure8', 'triangle', 'square']
 
 /**
  * Generate all routes in parallel with different directions
- * This is the main high-speed generation function
+ * Each route is a one-way loop that doesn't backtrack
  */
 export async function generateAllRoutes(
   settings: RouteSettings,
@@ -22,8 +16,9 @@ export async function generateAllRoutes(
   // Generate all routes in parallel with different starting angles
   const promises = Array.from({ length: count }, (_, i) => {
     const startAngle = i * angleStep
-    const shape = ROUTE_SHAPES[i % ROUTE_SHAPES.length]
-    return generateRouteWithDirection(settings, distance, startAngle, shape)
+    // Alternate between clockwise and counter-clockwise for variety
+    const clockwise = i % 2 === 0
+    return generateLoopRoute(settings, distance, startAngle, clockwise)
   })
 
   const results = await Promise.all(promises)
@@ -31,21 +26,25 @@ export async function generateAllRoutes(
 }
 
 /**
- * Generate a single route in a specific direction with a specific shape
+ * Generate a loop route that doesn't backtrack
+ * Uses many waypoints in a circular pattern to ensure one-way travel
  */
-async function generateRouteWithDirection(
+async function generateLoopRoute(
   settings: RouteSettings,
   distance: number,
   startAngle: number,
-  shape: RouteShape
+  clockwise: boolean
 ): Promise<GeneratedRoute | null> {
   const { startPoint, activityType } = settings
+
+  // Calculate radius for the loop
+  // Circumference = 2 * PI * radius, so radius = distance / (2 * PI)
   const radius = distance / (2 * Math.PI)
 
-  // Generate waypoints based on shape and direction
-  const waypoints = generateShapedWaypoints(startPoint, radius, startAngle, shape)
+  // Generate 8 waypoints for a smooth loop (no backtracking)
+  const waypoints = generateLoopWaypoints(startPoint, radius, startAngle, clockwise)
 
-  // Get route from OSRM (single call, no retry)
+  // Get route from OSRM
   const routePoints = [startPoint, ...waypoints, startPoint]
   const route = await getRoute(routePoints, activityType)
 
@@ -60,111 +59,48 @@ async function generateRouteWithDirection(
     distance: route.distance,
     duration: route.duration,
     waypoints,
-    description: generateDescription(settings, startAngle),
+    description: generateDescription(settings, startAngle, clockwise),
     createdAt: new Date()
   }
 }
 
 /**
- * Generate waypoints for different route shapes
+ * Generate waypoints in a loop pattern
+ * Points are arranged in sequence around the circle to prevent backtracking
  */
-function generateShapedWaypoints(
+function generateLoopWaypoints(
   start: LatLng,
   radius: number,
   startAngle: number,
-  shape: RouteShape
+  clockwise: boolean
 ): LatLng[] {
-  switch (shape) {
-    case 'circle':
-      return generateCircleWaypoints(start, radius, startAngle, 5)
+  const numPoints = 8 // More points = smoother loop, less chance of backtracking
+  const points: LatLng[] = []
 
-    case 'teardrop':
-      return generateTeardropWaypoints(start, radius, startAngle)
+  // Direction multiplier
+  const direction = clockwise ? 1 : -1
 
-    case 'figure8':
-      return generateFigure8Waypoints(start, radius, startAngle)
+  // Generate points around the circle
+  for (let i = 0; i < numPoints; i++) {
+    // Distribute points evenly, but skip returning to start (that's handled separately)
+    const fraction = (i + 1) / (numPoints + 1)
+    const angle = startAngle + direction * fraction * 360
+    const angleRad = (angle * Math.PI) / 180
 
-    case 'triangle':
-      return generateCircleWaypoints(start, radius, startAngle, 3)
+    // Add some variation to radius for more interesting routes
+    const radiusVariation = 0.8 + Math.random() * 0.4 // 80% to 120% of radius
+    const adjustedRadius = radius * radiusVariation
 
-    case 'square':
-      return generateCircleWaypoints(start, radius, startAngle, 4)
+    const point = offsetPoint(start, adjustedRadius, angleRad)
 
-    default:
-      return generateCircleWaypoints(start, radius, startAngle, 5)
+    // Add slight randomness to position
+    points.push({
+      lat: point.lat + (Math.random() - 0.5) * 0.002,
+      lng: point.lng + (Math.random() - 0.5) * 0.002
+    })
   }
-}
 
-/**
- * Generate circular waypoints with randomness
- */
-function generateCircleWaypoints(
-  start: LatLng,
-  radius: number,
-  startAngle: number,
-  numPoints: number
-): LatLng[] {
-  const points = generateCircularPoints(start, radius, numPoints, startAngle)
-
-  // Add slight randomness for natural variation
-  return points.map(p => ({
-    lat: p.lat + (Math.random() - 0.5) * 0.005,
-    lng: p.lng + (Math.random() - 0.5) * 0.005
-  }))
-}
-
-/**
- * Generate teardrop shaped route (elongated in one direction)
- */
-function generateTeardropWaypoints(
-  start: LatLng,
-  radius: number,
-  startAngle: number
-): LatLng[] {
-  const points: LatLng[] = []
-  const angleRad = (startAngle * Math.PI) / 180
-
-  // Teardrop: go far in one direction, curve back
-  const farPoint = offsetPoint(start, radius * 1.5, angleRad)
-  const leftPoint = offsetPoint(start, radius * 0.7, angleRad + Math.PI / 2)
-  const rightPoint = offsetPoint(start, radius * 0.7, angleRad - Math.PI / 2)
-
-  points.push(leftPoint)
-  points.push(farPoint)
-  points.push(rightPoint)
-
-  return points.map(p => ({
-    lat: p.lat + (Math.random() - 0.5) * 0.003,
-    lng: p.lng + (Math.random() - 0.5) * 0.003
-  }))
-}
-
-/**
- * Generate figure-8 shaped route
- */
-function generateFigure8Waypoints(
-  start: LatLng,
-  radius: number,
-  startAngle: number
-): LatLng[] {
-  const points: LatLng[] = []
-  const angleRad = (startAngle * Math.PI) / 180
-  const smallRadius = radius * 0.6
-
-  // First loop
-  const center1 = offsetPoint(start, smallRadius, angleRad)
-  points.push(offsetPoint(center1, smallRadius * 0.8, angleRad + Math.PI / 2))
-  points.push(offsetPoint(center1, smallRadius * 0.8, angleRad + Math.PI))
-
-  // Second loop (opposite direction)
-  const center2 = offsetPoint(start, smallRadius, angleRad + Math.PI)
-  points.push(offsetPoint(center2, smallRadius * 0.8, angleRad - Math.PI / 2))
-  points.push(offsetPoint(center2, smallRadius * 0.8, angleRad))
-
-  return points.map(p => ({
-    lat: p.lat + (Math.random() - 0.5) * 0.003,
-    lng: p.lng + (Math.random() - 0.5) * 0.003
-  }))
+  return points
 }
 
 /**
@@ -197,7 +133,7 @@ function calculateTargetDistance(settings: RouteSettings): number {
   }
 }
 
-function generateDescription(settings: RouteSettings, angle: number): string {
+function generateDescription(settings: RouteSettings, angle: number, clockwise: boolean): string {
   const { activityType } = settings
   const activity = activityType === 'foot' ? 'ランニング' : 'サイクリング'
 
@@ -205,8 +141,9 @@ function generateDescription(settings: RouteSettings, angle: number): string {
   const directions = ['北', '北東', '東', '南東', '南', '南西', '西', '北西']
   const dirIndex = Math.floor(((angle + 22.5) % 360) / 45)
   const direction = directions[dirIndex]
+  const rotation = clockwise ? '時計回り' : '反時計回り'
 
-  return `${activity}コース（${direction}方面）`
+  return `${activity}コース（${direction}方面・${rotation}）`
 }
 
 // Legacy exports for compatibility
@@ -223,7 +160,7 @@ export async function generateUniqueRoute(
 }
 
 export function filterDuplicateRoutes(routes: GeneratedRoute[]): GeneratedRoute[] {
-  return routes // No filtering needed with direction-based generation
+  return routes
 }
 
 export async function generateMultipleRoutes(
