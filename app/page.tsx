@@ -74,17 +74,20 @@ export default function Home() {
     setRouteCount(targetCount)
 
     const generatedRoutes: GeneratedRoute[] = []
-
-    // Generate routes in larger parallel batches for speed
     const batchSize = 5
+    let totalAttempts = 0
+    const maxAttempts = 30 // Prevent infinite loop
 
-    for (let i = 0; i < targetCount; i += batchSize) {
-      const batch = Math.min(batchSize, targetCount - i)
+    // Keep generating until we reach target count or max attempts
+    while (generatedRoutes.length < targetCount && totalAttempts < maxAttempts) {
+      const remaining = targetCount - generatedRoutes.length
+      const batch = Math.min(batchSize, remaining)
       const promises: Promise<GeneratedRoute | null>[] = []
 
       for (let j = 0; j < batch; j++) {
         promises.push(generateUniqueRoute(settings, generatedRoutes))
       }
+      totalAttempts += batch
 
       try {
         const results = await Promise.all(promises)
@@ -98,13 +101,13 @@ export default function Home() {
           generatedRoutes.push(route)
         }
         setRoutes([...generatedRoutes])
-        setGenerationProgress(Math.min(i + batch, targetCount))
+        setGenerationProgress(generatedRoutes.length)
       } catch (error) {
         console.error('Route generation error:', error)
       }
 
-      // Minimal delay between batches for rate limiting
-      if (i + batch < targetCount) {
+      // Minimal delay between batches
+      if (generatedRoutes.length < targetCount) {
         await new Promise(resolve => setTimeout(resolve, 50))
       }
     }
