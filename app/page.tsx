@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import dynamic from 'next/dynamic'
+import { useUser } from '@clerk/nextjs'
 import { RouteSettings, GeneratedRoute, LatLng } from '@/lib/types'
 import LocationInput from '@/components/Controls/LocationInput'
 import ActivitySelector from '@/components/Controls/ActivitySelector'
@@ -12,7 +13,7 @@ import ScenerySelector from '@/components/Controls/ScenerySelector'
 import GenerateButton from '@/components/Controls/GenerateButton'
 import CollapsibleSection from '@/components/Controls/CollapsibleSection'
 import RouteStats from '@/components/RouteInfo/RouteStats'
-import SaveRouteDialog from '@/components/SaveRouteDialog'
+import SaveRouteDialog, { getPendingRoute, clearPendingRoute } from '@/components/SaveRouteDialog'
 import Header from '@/components/Header'
 import { generateAllRoutes } from '@/lib/services/routeGenerator'
 import { generateGoogleMapsUrl, generateGpxContent, downloadFile } from '@/lib/utils/exportRoute'
@@ -26,6 +27,7 @@ const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: f
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
 
 export default function Home() {
+  const { isSignedIn, isLoaded } = useUser()
   const [settings, setSettings] = useState<RouteSettings>({
     startPoint: { lat: 35.6812, lng: 139.7671 }, // Tokyo Station
     targetDistance: 5,
@@ -45,8 +47,58 @@ export default function Home() {
   const [generationProgress, setGenerationProgress] = useState(0)
   const [routeCount, setRouteCount] = useState(10)
   const [showSaveDialog, setShowSaveDialog] = useState(false)
+  const [isSavingPendingRoute, setIsSavingPendingRoute] = useState(false)
 
   const currentRoute = routes[currentIndex] || null
+
+  // ログイン後に保留中のルートを自動保存
+  useEffect(() => {
+    const savePendingRouteData = async () => {
+      if (!isLoaded || !isSignedIn || isSavingPendingRoute) return
+
+      const pendingData = getPendingRoute()
+      if (!pendingData) return
+
+      setIsSavingPendingRoute(true)
+      try {
+        const { name, description, route } = pendingData
+        const response = await fetch('/api/routes/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            description,
+            activityType: route.settings.activityType,
+            scenery: route.settings.scenery,
+            difficulty: route.settings.difficulty,
+            roadType: route.settings.roadType,
+            startLat: route.settings.startPoint.lat,
+            startLng: route.settings.startPoint.lng,
+            startAddress: route.settings.startPoint.address,
+            distance: route.distance,
+            duration: route.duration,
+            geometry: route.geometry,
+            waypoints: route.waypoints,
+          }),
+        })
+
+        if (response.ok) {
+          clearPendingRoute()
+          alert(`ルート「${name}」を保存しました`)
+        } else {
+          throw new Error('Save failed')
+        }
+      } catch (error) {
+        console.error('Pending route save error:', error)
+        alert('ルートの保存に失敗しました。もう一度お試しください。')
+        clearPendingRoute()
+      } finally {
+        setIsSavingPendingRoute(false)
+      }
+    }
+
+    savePendingRouteData()
+  }, [isLoaded, isSignedIn, isSavingPendingRoute])
 
   const handleGenerate = async () => {
     setIsGenerating(true)
