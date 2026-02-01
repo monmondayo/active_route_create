@@ -240,8 +240,8 @@ export function simplifyRoute(route: GeneratedRoute): GeneratedRoute {
   // 新しい距離を計算
   const newDistance = calculateTotalDistance(coordinates)
 
-  // 距離が0または元の距離より極端に短い場合は元のルートを返す
-  if (newDistance <= 0 || newDistance < route.distance * 0.1) {
+  // 距離が0の場合のみ元のルートを返す
+  if (newDistance <= 0) {
     return route
   }
 
