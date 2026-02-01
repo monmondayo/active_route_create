@@ -41,8 +41,30 @@ function perpendicularDistance(
   return haversineDistance(point, nearestPoint)
 }
 
-// Ramer-Douglas-Peucker アルゴリズム
+// Ramer-Douglas-Peucker アルゴリズム（円形ルート対応）
 function rdpSimplify(
+  points: [number, number][],
+  epsilon: number
+): [number, number][] {
+  if (points.length < 3) return points
+
+  // 始点と終点が近い（円形ルート）かチェック
+  const startEndDistance = haversineDistance(points[0], points[points.length - 1])
+  const isCircularRoute = startEndDistance < 50 // 50メートル以内なら円形ルート
+
+  if (isCircularRoute) {
+    // 円形ルートの場合は、ルートを2分割して処理
+    const midIndex = Math.floor(points.length / 2)
+    const firstHalf = rdpSimplifyLinear(points.slice(0, midIndex + 1), epsilon)
+    const secondHalf = rdpSimplifyLinear(points.slice(midIndex), epsilon)
+    return [...firstHalf.slice(0, -1), ...secondHalf]
+  }
+
+  return rdpSimplifyLinear(points, epsilon)
+}
+
+// 線形ルート用のRDPアルゴリズム
+function rdpSimplifyLinear(
   points: [number, number][],
   epsilon: number
 ): [number, number][] {
@@ -60,8 +82,8 @@ function rdpSimplify(
   }
 
   if (maxDistance > epsilon) {
-    const left = rdpSimplify(points.slice(0, maxIndex + 1), epsilon)
-    const right = rdpSimplify(points.slice(maxIndex), epsilon)
+    const left = rdpSimplifyLinear(points.slice(0, maxIndex + 1), epsilon)
+    const right = rdpSimplifyLinear(points.slice(maxIndex), epsilon)
     return [...left.slice(0, -1), ...right]
   } else {
     return [points[0], points[points.length - 1]]
@@ -241,6 +263,23 @@ export function simplifyRoute(route: GeneratedRoute): GeneratedRoute {
   coordinates = removeDuplicatePoints(coordinates, 3)
   if (coordinates.length < 2) {
     coordinates = prevCoordinates
+  }
+
+  // 最小座標数を保証（元の座標の10%以上、または最低10点）
+  const minCoordinates = Math.max(10, Math.floor(originalCoordinates.length * 0.1))
+  if (coordinates.length < minCoordinates) {
+    // 座標が少なすぎる場合は、均等にサンプリングし直す
+    const step = Math.max(1, Math.floor(originalCoordinates.length / minCoordinates))
+    coordinates = []
+    for (let i = 0; i < originalCoordinates.length; i += step) {
+      coordinates.push(originalCoordinates[i])
+    }
+    // 最後の点を必ず含める
+    const lastPoint = originalCoordinates[originalCoordinates.length - 1]
+    if (coordinates[coordinates.length - 1][0] !== lastPoint[0] ||
+        coordinates[coordinates.length - 1][1] !== lastPoint[1]) {
+      coordinates.push(lastPoint)
+    }
   }
 
   // 新しい距離を計算
