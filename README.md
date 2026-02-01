@@ -16,7 +16,7 @@
 
 | カテゴリ | 技術 |
 |---------|------|
-| フレームワーク | Next.js 14 (App Router) |
+| フレームワーク | Next.js 16 (App Router) |
 | 言語 | TypeScript |
 | スタイリング | Tailwind CSS |
 | 地図 | Leaflet + React-Leaflet |
@@ -176,13 +176,33 @@ routeloop/
 
 ## デプロイ
 
-Vercelへのデプロイを推奨:
+### Vercel（推奨）
+
+1. [Vercel Dashboard](https://vercel.com/dashboard) で「Add New」→「Project」
+2. GitHubリポジトリをインポート
+3. 環境変数を設定（下記参照）
+4. 「Deploy」をクリック
+
+#### 環境変数の設定
+
+| 変数名 | 説明 |
+|--------|------|
+| `TURSO_DATABASE_URL` | Tursoデータベース接続URL |
+| `TURSO_AUTH_TOKEN` | Turso認証トークン |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk公開キー |
+| `CLERK_SECRET_KEY` | Clerkシークレットキー |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | `/sign-in` |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | `/sign-up` |
+| `NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL` | `/` |
+| `NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL` | `/` |
+| `NEXT_PUBLIC_APP_URL` | デプロイ後のURL |
+
+#### Vercel CLI を使う場合
 
 ```bash
+npm i -g vercel
 vercel
 ```
-
-環境変数はVercelダッシュボードで設定してください。
 
 ## ライセンス
 
