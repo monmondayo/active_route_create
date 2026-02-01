@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useUser } from '@clerk/nextjs'
-import html2canvas from 'html2canvas'
+import { domToPng } from 'modern-screenshot'
 import { RouteSettings, GeneratedRoute, LatLng } from '@/lib/types'
 import LocationInput from '@/components/Controls/LocationInput'
 import ActivitySelector from '@/components/Controls/ActivitySelector'
@@ -176,25 +176,17 @@ export default function Home() {
 
     setIsExporting(true)
     try {
-      const canvas = await html2canvas(mapAreaRef.current, {
-        useCORS: true,
-        allowTaint: true,
+      const dataUrl = await domToPng(mapAreaRef.current, {
+        scale: 2,
         backgroundColor: '#ffffff',
-        scale: 2, // Higher resolution
       })
 
-      // Convert to blob and download
-      canvas.toBlob((blob) => {
-        if (blob) {
-          const url = URL.createObjectURL(blob)
-          const link = document.createElement('a')
-          link.href = url
-          const distanceKm = (currentRoute.distance / 1000).toFixed(1)
-          link.download = `route-${distanceKm}km.png`
-          link.click()
-          URL.revokeObjectURL(url)
-        }
-      }, 'image/png')
+      // Download the image
+      const link = document.createElement('a')
+      link.href = dataUrl
+      const distanceKm = (currentRoute.distance / 1000).toFixed(1)
+      link.download = `route-${distanceKm}km.png`
+      link.click()
     } catch (error) {
       console.error('Image export error:', error)
       alert('画像の出力に失敗しました')
