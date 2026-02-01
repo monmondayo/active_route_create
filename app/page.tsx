@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useUser } from '@clerk/nextjs'
+import html2canvas from 'html2canvas'
 import { RouteSettings, GeneratedRoute, LatLng } from '@/lib/types'
 import LocationInput from '@/components/Controls/LocationInput'
 import ActivitySelector from '@/components/Controls/ActivitySelector'
@@ -26,6 +27,7 @@ const MapContainer = dynamic(() => import('@/components/Map/MapContainer'), {
 
 const RouteLayer = dynamic(() => import('@/components/Map/RouteLayer'), { ssr: false })
 const MarkerLayer = dynamic(() => import('@/components/Map/MarkerLayer'), { ssr: false })
+const RouteOverlay = dynamic(() => import('@/components/Map/RouteOverlay'), { ssr: false })
 
 export default function Home() {
   const { isSignedIn, isLoaded } = useUser()
@@ -50,6 +52,8 @@ export default function Home() {
   const [showSaveDialog, setShowSaveDialog] = useState(false)
   const [isSavingPendingRoute, setIsSavingPendingRoute] = useState(false)
   const [isSimplifying, setIsSimplifying] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const mapAreaRef = useRef<HTMLDivElement>(null)
 
   const currentRoute = routes[currentIndex] || null
 
@@ -164,6 +168,38 @@ export default function Home() {
       alert('ルートの単純化に失敗しました')
     } finally {
       setIsSimplifying(false)
+    }
+  }
+
+  const handleExportImage = async () => {
+    if (!mapAreaRef.current || !currentRoute || isExporting) return
+
+    setIsExporting(true)
+    try {
+      const canvas = await html2canvas(mapAreaRef.current, {
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        scale: 2, // Higher resolution
+      })
+
+      // Convert to blob and download
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          const distanceKm = (currentRoute.distance / 1000).toFixed(1)
+          link.download = `route-${distanceKm}km.png`
+          link.click()
+          URL.revokeObjectURL(url)
+        }
+      }, 'image/png')
+    } catch (error) {
+      console.error('Image export error:', error)
+      alert('画像の出力に失敗しました')
+    } finally {
+      setIsExporting(false)
     }
   }
 
@@ -307,6 +343,13 @@ export default function Home() {
                       GPX
                     </button>
                   </div>
+                  <button
+                    onClick={handleExportImage}
+                    disabled={isExporting}
+                    className="w-full mt-2 bg-purple-500 hover:bg-purple-600 disabled:bg-purple-300 text-white py-2 text-sm rounded transition-colors"
+                  >
+                    {isExporting ? '出力中...' : '画像として保存'}
+                  </button>
                 </div>
               </div>
             </>
@@ -314,7 +357,7 @@ export default function Home() {
         </div>
 
         {/* Map Area */}
-        <div className="flex-1 relative">
+        <div className="flex-1 relative" ref={mapAreaRef}>
           <MapContainer center={settings.startPoint} onMapClick={handleMapClick}>
             {currentRoute && <RouteLayer route={currentRoute} />}
             <MarkerLayer
@@ -324,6 +367,7 @@ export default function Home() {
               onDragEnd={handleMarkerDrag}
             />
           </MapContainer>
+          {currentRoute && <RouteOverlay route={currentRoute} />}
         </div>
       </div>
 
