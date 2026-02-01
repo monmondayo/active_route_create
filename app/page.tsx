@@ -49,6 +49,7 @@ export default function Home() {
   const [routeCount, setRouteCount] = useState(10)
   const [showSaveDialog, setShowSaveDialog] = useState(false)
   const [isSavingPendingRoute, setIsSavingPendingRoute] = useState(false)
+  const [isSimplifying, setIsSimplifying] = useState(false)
 
   const currentRoute = routes[currentIndex] || null
 
@@ -149,13 +150,21 @@ export default function Home() {
     })
   }
 
-  const handleSimplifyRoute = () => {
-    if (!currentRoute) return
+  const handleSimplifyRoute = async () => {
+    if (!currentRoute || isSimplifying) return
 
-    const simplified = simplifyRoute(currentRoute)
-    const newRoutes = [...routes]
-    newRoutes[currentIndex] = simplified
-    setRoutes(newRoutes)
+    setIsSimplifying(true)
+    try {
+      const simplified = await simplifyRoute(currentRoute)
+      const newRoutes = [...routes]
+      newRoutes[currentIndex] = simplified
+      setRoutes(newRoutes)
+    } catch (error) {
+      console.error('Route simplification error:', error)
+      alert('ルートの単純化に失敗しました')
+    } finally {
+      setIsSimplifying(false)
+    }
   }
 
   return (
@@ -265,9 +274,10 @@ export default function Home() {
               <div className="mt-4 space-y-2">
                 <button
                   onClick={handleSimplifyRoute}
-                  className="w-full bg-orange-500 hover:bg-orange-600 text-white py-2 rounded transition-colors"
+                  disabled={isSimplifying}
+                  className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white py-2 rounded transition-colors"
                 >
-                  ルートを単純化
+                  {isSimplifying ? '単純化中...' : 'ルートを単純化'}
                 </button>
 
                 <button
