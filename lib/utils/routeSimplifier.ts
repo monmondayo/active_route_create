@@ -200,59 +200,62 @@ function calculateTotalDistance(coordinates: [number, number][]): number {
 export function simplifyRoute(route: GeneratedRoute): GeneratedRoute {
   const originalCoordinates = route.geometry.coordinates as [number, number][]
 
-  // 元の座標が2点未満の場合は単純化しない
+  // 元の座標が2点未満の場合は新しいオブジェクトとして返す
   if (originalCoordinates.length < 2) {
-    return route
+    return { ...route }
   }
 
   let coordinates = [...originalCoordinates]
+  let prevCoordinates = coordinates
 
   // Step 1: 重複点を除去
+  prevCoordinates = coordinates
   coordinates = removeDuplicatePoints(coordinates, 5)
   if (coordinates.length < 2) {
-    return route // 座標が少なすぎる場合は元のルートを返す
+    coordinates = prevCoordinates
   }
 
   // Step 2: 小さなループを除去
+  prevCoordinates = coordinates
   coordinates = removeSmallLoops(coordinates, 40)
   if (coordinates.length < 2) {
-    return route
+    coordinates = prevCoordinates
   }
 
   // Step 3: 折り返しを除去
+  prevCoordinates = coordinates
   coordinates = removeBacktracks(coordinates, 25)
   if (coordinates.length < 2) {
-    return route
+    coordinates = prevCoordinates
   }
 
   // Step 4: RDPアルゴリズムで形状を保ちながら簡略化
+  prevCoordinates = coordinates
   coordinates = rdpSimplify(coordinates, 8) // 8メートルの許容誤差
   if (coordinates.length < 2) {
-    return route
+    coordinates = prevCoordinates
   }
 
   // Step 5: 最終的な重複除去
+  prevCoordinates = coordinates
   coordinates = removeDuplicatePoints(coordinates, 3)
   if (coordinates.length < 2) {
-    return route
+    coordinates = prevCoordinates
   }
 
   // 新しい距離を計算
   const newDistance = calculateTotalDistance(coordinates)
 
-  // 距離が0の場合のみ元のルートを返す
-  if (newDistance <= 0) {
-    return route
-  }
+  // 距離が0の場合は元の距離を使用
+  const finalDistance = newDistance > 0 ? newDistance : route.distance
 
   // 新しい所要時間を計算（元の速度を維持）
   let newDuration: number
   if (route.duration > 0 && route.distance > 0) {
     const speedRatio = route.distance / route.duration // メートル/秒
-    newDuration = newDistance / speedRatio
+    newDuration = finalDistance / speedRatio
   } else {
-    // durationが0の場合は距離の比率で計算
-    newDuration = route.duration * (newDistance / route.distance)
+    newDuration = route.duration
   }
 
   // waypointsを再生成
@@ -264,7 +267,7 @@ export function simplifyRoute(route: GeneratedRoute): GeneratedRoute {
       type: 'LineString',
       coordinates
     },
-    distance: newDistance,
+    distance: finalDistance,
     duration: newDuration,
     waypoints
   }
