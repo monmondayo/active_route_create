@@ -2,6 +2,8 @@
 
 出発地点から指定距離で戻ってくる周回ルート（ランニング/サイクリング）を自動生成するWebアプリケーション。
 
+<img width="2930" height="1594" alt="image" src="https://github.com/user-attachments/assets/f6c21175-d2bc-4fb4-9a64-5dc5688e0f05" />
+
 ## 機能
 
 - **ルート自動生成**: 出発地点に戻る周回ルートを自動生成
