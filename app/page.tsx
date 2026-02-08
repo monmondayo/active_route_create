@@ -31,6 +31,7 @@ const RouteOverlay = dynamic(() => import('@/components/Map/RouteOverlay'), { ss
 
 export default function Home() {
   const { isSignedIn, isLoaded } = useUser()
+  const [mobilePanel, setMobilePanel] = useState<'map' | 'settings'>('map')
   const [settings, setSettings] = useState<RouteSettings>({
     startPoint: { lat: 35.6812, lng: 139.7671 }, // Tokyo Station
     targetDistance: 5,
@@ -123,6 +124,8 @@ export default function Home() {
 
       if (generatedRoutes.length === 0) {
         alert('ルートを生成できませんでした。設定を変更してお試しください。')
+      } else {
+        setMobilePanel('map')
       }
     } catch (error) {
       console.error('Route generation error:', error)
@@ -199,9 +202,36 @@ export default function Home() {
     <div className="flex flex-col h-screen">
       <Header />
 
-      <div className="flex flex-1 overflow-hidden">
+      {/* Mobile tab switcher */}
+      <div className="md:hidden flex border-b bg-white">
+        <button
+          onClick={() => setMobilePanel('map')}
+          className={`flex-1 py-3 text-sm font-medium text-center transition-colors ${
+            mobilePanel === 'map'
+              ? 'text-blue-600 border-b-2 border-blue-600'
+              : 'text-gray-500'
+          }`}
+        >
+          地図
+        </button>
+        <button
+          onClick={() => setMobilePanel('settings')}
+          className={`flex-1 py-3 text-sm font-medium text-center transition-colors ${
+            mobilePanel === 'settings'
+              ? 'text-blue-600 border-b-2 border-blue-600'
+              : 'text-gray-500'
+          }`}
+        >
+          設定
+        </button>
+      </div>
+
+      <div className="flex flex-1 overflow-hidden relative">
         {/* Sidebar */}
-        <div className="w-96 bg-white shadow-lg overflow-y-auto p-4 flex-shrink-0">
+        <div className={`
+          w-full md:w-96 bg-white shadow-lg overflow-y-auto p-4 flex-shrink-0
+          ${mobilePanel === 'settings' ? 'block' : 'hidden'} md:block
+        `}>
           <h2 className="text-xl font-bold mb-4">ルート設定</h2>
 
           <CollapsibleSection title="スタート地点" defaultOpen={true}>
@@ -349,7 +379,10 @@ export default function Home() {
         </div>
 
         {/* Map Area */}
-        <div className="flex-1 relative" ref={mapAreaRef}>
+        <div className={`
+          flex-1 relative
+          ${mobilePanel === 'map' ? 'block' : 'hidden'} md:block
+        `} ref={mapAreaRef}>
           <MapContainer center={settings.startPoint} onMapClick={handleMapClick}>
             {currentRoute && <RouteLayer route={currentRoute} />}
             <MarkerLayer

@@ -52,7 +52,7 @@ export default function RouteOverlay({ route }: Props) {
   }
 
   return (
-    <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-lg p-4 z-[1000] min-w-[200px]">
+    <div className="absolute bottom-4 left-4 right-4 md:right-auto bg-white/95 backdrop-blur-sm rounded-lg shadow-lg p-3 md:p-4 z-[1000] md:min-w-[200px]">
       <div className="flex items-center gap-2 mb-3 pb-2 border-b">
         <span className="text-2xl">
           {activityType === 'foot' ? '🏃' : '🚴'}
