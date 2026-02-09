@@ -1,16 +1,20 @@
 # RouteLoop
 
-出発地点から指定距離で戻ってくる周回ルート（ランニング/サイクリング）を自動生成するWebアプリケーション。
+出発地点から指定距離（または時間）で戻ってくる周回ルート（ランニング/サイクリング）を自動生成するWebアプリケーション。
 
 <img width="2930" height="1594" alt="image" src="https://github.com/user-attachments/assets/f6c21175-d2bc-4fb4-9a64-5dc5688e0f05" />
 
 ## 機能
 
-- **ルート自動生成**: 出発地点に戻る周回ルートを自動生成
+- **ルート自動生成**: 出発地点に戻る周回ルートを一度に10本生成し、切り替えて比較可能
 - **出発地点設定**: 地図クリック、住所検索、現在地取得の3通り
-- **距離指定**: 1km〜50kmの範囲で指定可能
+- **目標設定**: 距離指定（km）または時間指定（分）を切り替え可能
 - **アクティビティ選択**: ランニング / サイクリング
+- **ペース・速度設定**: ランニングペース（min/km）やサイクリング速度（km/h）をカスタマイズ
+- **疲労度設定**: 5段階の疲労度レベルで所要時間にバッファを加算（+25%〜+100%）
 - **景観傾向**: 川沿い、公園、市街地、住宅地、おまかせ（ランダム）
+- **ルート単純化**: 生成ルートのウェイポイントを削減して見やすく整理
+- **エクスポート**: Google Mapsリンク、GPXファイル、PNG画像として出力
 - **ルート保存**: ログインユーザーはルートを保存・管理可能
 - **何度でも再生成**: 気に入るルートが見つかるまで何度でも生成可能
 
@@ -128,12 +132,17 @@ routeloop/
 │   ├── Map/                    # 地図コンポーネント
 │   │   ├── MapContainer.tsx
 │   │   ├── RouteLayer.tsx
-│   │   └── MarkerLayer.tsx
+│   │   ├── MarkerLayer.tsx
+│   │   └── RouteOverlay.tsx    # ルート情報オーバーレイ
 │   ├── Controls/               # 入力コントロール
 │   │   ├── LocationInput.tsx
 │   │   ├── ActivitySelector.tsx
+│   │   ├── TargetModeSelector.tsx  # 距離/時間モード切替
+│   │   ├── SpeedInput.tsx          # ペース・速度入力
 │   │   ├── DistanceInput.tsx
+│   │   ├── FatigueSlider.tsx       # 疲労度スライダー
 │   │   ├── ScenerySelector.tsx
+│   │   ├── CollapsibleSection.tsx  # 折りたたみセクション
 │   │   └── GenerateButton.tsx
 │   ├── RouteInfo/
 │   │   └── RouteStats.tsx
@@ -149,7 +158,9 @@ routeloop/
 │   │   ├── overpass.ts
 │   │   └── routeGenerator.ts
 │   ├── utils/
-│   │   └── geoCalculations.ts
+│   │   ├── geoCalculations.ts
+│   │   ├── exportRoute.ts      # エクスポート機能
+│   │   └── routeSimplifier.ts  # ルート単純化
 │   └── types.ts
 ├── middleware.ts               # Clerk認証ミドルウェア
 ├── drizzle.config.ts
