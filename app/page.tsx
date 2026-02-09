@@ -391,13 +391,13 @@ export default function Home() {
           transition-transform duration-300 ease-in-out
           ${mobileSheetOpen ? 'translate-y-0' : 'translate-y-full'}
         `}
-          style={{ maxHeight: '70vh' }}
+          style={{ maxHeight: '50vh' }}
         >
           {/* Drag handle */}
           <div className="flex justify-center pt-3 pb-2">
             <div className="w-10 h-1 bg-gray-300 rounded-full" />
           </div>
-          <div className="overflow-y-auto px-4 pb-6" style={{ maxHeight: 'calc(70vh - 20px)' }}>
+          <div className="overflow-y-auto px-4 pb-6" style={{ maxHeight: 'calc(50vh - 20px)' }}>
             <h2 className="text-lg font-bold mb-3">ルート設定</h2>
 
             <CollapsibleSection title="スタート地点" defaultOpen={true}>
