@@ -1,9 +1,16 @@
 import { v4 as uuidv4 } from 'uuid'
 import { RouteSettings, GeneratedRoute, LatLng } from '../types'
 import { getRoute } from './osrm'
+import { calculateDestinationPoint } from '../utils/geoCalculations'
+
+const LOOP_WAYPOINT_COUNT = 5
+const ROUTE_GENERATION_CONCURRENCY = 3
+const RADIUS_SCALE_CANDIDATES = [0.75, 0.55, 0.4, 0.25, 1, 1.2, 0.15]
+const TARGET_TOLERANCE_RATIO = 0.06
+const MIN_RADIUS_KM = 0.05
 
 /**
- * Generate all routes in parallel with different directions
+ * Generate routes in small batches with different directions
  * Each route is a one-way loop that doesn't backtrack
  */
 export async function generateAllRoutes(
@@ -11,46 +18,76 @@ export async function generateAllRoutes(
   count: number = 10
 ): Promise<GeneratedRoute[]> {
   const distance = calculateTargetDistance(settings)
+  const targetDistanceMeters = distance * 1000
   const angleStep = 360 / count
 
-  // Generate all routes in parallel with different starting angles
-  const promises = Array.from({ length: count }, (_, i) => {
+  const routeGenerators = Array.from({ length: count }, (_, i) => {
     const startAngle = i * angleStep
     // Alternate between clockwise and counter-clockwise for variety
     const clockwise = i % 2 === 0
-    return generateLoopRoute(settings, distance, startAngle, clockwise)
+    return () => generateLoopRoute(settings, distance, startAngle, clockwise)
   })
 
-  const results = await Promise.all(promises)
-  return results.filter((r): r is GeneratedRoute => r !== null)
+  const results: Array<GeneratedRoute | null> = []
+
+  for (let i = 0; i < routeGenerators.length; i += ROUTE_GENERATION_CONCURRENCY) {
+    const batch = routeGenerators.slice(i, i + ROUTE_GENERATION_CONCURRENCY)
+    results.push(...await Promise.all(batch.map((generate) => generate())))
+  }
+
+  return results
+    .filter((r): r is GeneratedRoute => r !== null)
+    .sort((a, b) => (
+      Math.abs(a.distance - targetDistanceMeters) - Math.abs(b.distance - targetDistanceMeters)
+    ))
 }
 
 /**
  * Generate a loop route that doesn't backtrack
- * Uses many waypoints in a circular pattern to ensure one-way travel
+ * Tests multiple loop sizes and keeps the route closest to the target distance
  */
 async function generateLoopRoute(
   settings: RouteSettings,
-  distance: number,
+  targetDistanceKm: number,
   startAngle: number,
   clockwise: boolean
 ): Promise<GeneratedRoute | null> {
   const { startPoint, activityType } = settings
+  const targetDistanceMeters = targetDistanceKm * 1000
+  const baseRadius = calculateInitialLoopRadius(targetDistanceKm)
+  let bestCandidate: {
+    route: NonNullable<Awaited<ReturnType<typeof getRoute>>>
+    waypoints: LatLng[]
+  } | null = null
 
-  // Calculate radius for the loop
-  // Circumference = 2 * PI * radius, so radius = distance / (2 * PI)
-  const radius = distance / (2 * Math.PI)
+  for (const radiusScale of RADIUS_SCALE_CANDIDATES) {
+    const radius = Math.max(MIN_RADIUS_KM, baseRadius * radiusScale)
+    const waypoints = generateLoopWaypoints(startPoint, radius, startAngle, clockwise)
+    const routePoints = [startPoint, ...waypoints, startPoint]
+    const route = await getRoute(routePoints, activityType)
 
-  // Generate 8 waypoints for a smooth loop (no backtracking)
-  const waypoints = generateLoopWaypoints(startPoint, radius, startAngle, clockwise)
+    if (!route) {
+      continue
+    }
 
-  // Get route from OSRM
-  const routePoints = [startPoint, ...waypoints, startPoint]
-  const route = await getRoute(routePoints, activityType)
+    if (
+      !bestCandidate ||
+      distanceError(route.distance, targetDistanceMeters) <
+        distanceError(bestCandidate.route.distance, targetDistanceMeters)
+    ) {
+      bestCandidate = { route, waypoints }
+    }
 
-  if (!route) {
+    if (isWithinTargetTolerance(route.distance, targetDistanceMeters)) {
+      break
+    }
+  }
+
+  if (!bestCandidate) {
     return null
   }
+
+  const { route, waypoints } = bestCandidate
 
   return {
     id: uuidv4(),
@@ -74,47 +111,34 @@ function generateLoopWaypoints(
   startAngle: number,
   clockwise: boolean
 ): LatLng[] {
-  const numPoints = 8 // More points = smoother loop, less chance of backtracking
   const points: LatLng[] = []
-
-  // Direction multiplier
+  const center = calculateDestinationPoint(start, radius, startAngle)
+  const startBearingFromCenter = (startAngle + 180) % 360
   const direction = clockwise ? 1 : -1
 
-  // Generate points around the circle
-  for (let i = 0; i < numPoints; i++) {
-    // Distribute points evenly, but skip returning to start (that's handled separately)
-    const fraction = (i + 1) / (numPoints + 1)
-    const angle = startAngle + direction * fraction * 360
-    const angleRad = (angle * Math.PI) / 180
+  for (let i = 0; i < LOOP_WAYPOINT_COUNT; i++) {
+    const fraction = (i + 1) / (LOOP_WAYPOINT_COUNT + 1)
+    const bearing = startBearingFromCenter + direction * fraction * 360
 
-    // Add some variation to radius for more interesting routes
-    const radiusVariation = 0.8 + Math.random() * 0.4 // 80% to 120% of radius
-    const adjustedRadius = radius * radiusVariation
-
-    const point = offsetPoint(start, adjustedRadius, angleRad)
-
-    // Add slight randomness to position
-    points.push({
-      lat: point.lat + (Math.random() - 0.5) * 0.002,
-      lng: point.lng + (Math.random() - 0.5) * 0.002
-    })
+    points.push(calculateDestinationPoint(center, radius, bearing))
   }
 
   return points
 }
 
-/**
- * Offset a point by distance and angle
- */
-function offsetPoint(point: LatLng, distanceKm: number, angleRad: number): LatLng {
-  // Approximate conversion: 1 degree ≈ 111km at equator
-  const latOffset = (distanceKm / 111) * Math.cos(angleRad)
-  const lngOffset = (distanceKm / (111 * Math.cos(point.lat * Math.PI / 180))) * Math.sin(angleRad)
+function calculateInitialLoopRadius(targetDistanceKm: number): number {
+  const segmentCount = LOOP_WAYPOINT_COUNT + 1
+  const regularPolygonLengthFactor = 2 * segmentCount * Math.sin(Math.PI / segmentCount)
 
-  return {
-    lat: point.lat + latOffset,
-    lng: point.lng + lngOffset
-  }
+  return Math.max(MIN_RADIUS_KM, targetDistanceKm / regularPolygonLengthFactor)
+}
+
+function distanceError(distanceMeters: number, targetDistanceMeters: number): number {
+  return Math.abs(distanceMeters - targetDistanceMeters)
+}
+
+function isWithinTargetTolerance(distanceMeters: number, targetDistanceMeters: number): boolean {
+  return distanceError(distanceMeters, targetDistanceMeters) <= targetDistanceMeters * TARGET_TOLERANCE_RATIO
 }
 
 function calculateTargetDistance(settings: RouteSettings): number {
@@ -156,6 +180,7 @@ export async function generateUniqueRoute(
   settings: RouteSettings,
   _existingRoutes: GeneratedRoute[]
 ): Promise<GeneratedRoute | null> {
+  void _existingRoutes
   return generateRoute(settings)
 }
 
