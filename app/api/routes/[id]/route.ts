@@ -3,6 +3,8 @@ import { auth } from '@clerk/nextjs/server'
 import { db } from '@/lib/db'
 import { savedRoutes } from '@/lib/db/schema'
 import { eq, and } from 'drizzle-orm'
+import { validate as isUuid } from 'uuid'
+import { parseRouteUpdate, readRouteJson, RouteValidationError } from '@/lib/validation/routes'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +19,9 @@ export async function GET(
     }
 
     const { id } = await params
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Invalid route id' }, { status: 400 })
+    }
 
     const route = await db
       .select()
@@ -52,6 +57,9 @@ export async function DELETE(
     }
 
     const { id } = await params
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Invalid route id' }, { status: 400 })
+    }
 
     await db
       .delete(savedRoutes)
@@ -75,15 +83,14 @@ export async function PATCH(
     }
 
     const { id } = await params
-    const body = await req.json()
+    if (!isUuid(id)) {
+      return NextResponse.json({ error: 'Invalid route id' }, { status: 400 })
+    }
+    const update = parseRouteUpdate(await readRouteJson(req))
 
     const updated = await db
       .update(savedRoutes)
-      .set({
-        name: body.name,
-        description: body.description,
-        isPublic: body.isPublic,
-      })
+      .set(update)
       .where(and(eq(savedRoutes.id, id), eq(savedRoutes.userId, userId)))
       .returning()
 
@@ -93,6 +100,9 @@ export async function PATCH(
 
     return NextResponse.json(updated[0])
   } catch (error) {
+    if (error instanceof RouteValidationError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Failed to update route:', error)
     return NextResponse.json({ error: 'Failed to update route' }, { status: 500 })
   }

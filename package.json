@@ -12,16 +12,16 @@
     "db:studio": "dotenv -e .env.local -- drizzle-kit studio"
   },
   "dependencies": {
-    "@clerk/nextjs": "^6.37.0",
+    "@clerk/nextjs": "^7.7.5",
     "@libsql/client": "^0.17.0",
-    "drizzle-orm": "^0.45.1",
+    "drizzle-orm": "^0.45.2",
     "leaflet": "^1.9.4",
     "modern-screenshot": "^4.6.8",
-    "next": "16.1.6",
+    "next": "^16.3.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-leaflet": "^5.0.0",
-    "uuid": "^13.0.0"
+    "uuid": "^14.0.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -33,7 +33,7 @@
     "dotenv-cli": "^11.0.0",
     "drizzle-kit": "^0.31.8",
     "eslint": "^9",
-    "eslint-config-next": "16.1.6",
+    "eslint-config-next": "^16.3.1",
     "tailwindcss": "^4",
     "typescript": "5.9.3"
   }

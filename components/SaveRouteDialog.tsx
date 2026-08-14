@@ -116,6 +116,7 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            maxLength={100}
             placeholder="例: 朝の川沿いラン"
             className="w-full border rounded px-3 py-2"
           />
@@ -126,6 +127,7 @@ export default function SaveRouteDialog({ route, onClose, onSaved }: Props) {
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            maxLength={1000}
             placeholder="ルートについてのメモ..."
             rows={3}
             className="w-full border rounded px-3 py-2"

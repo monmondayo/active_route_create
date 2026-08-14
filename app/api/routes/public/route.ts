@@ -5,6 +5,16 @@ import { eq, desc } from 'drizzle-orm'
 
 export const dynamic = 'force-dynamic'
 
+function publicRoute(route: typeof savedRoutes.$inferSelect) {
+  const { userId: _userId, ...safeRoute } = route
+  void _userId
+  return {
+    ...safeRoute,
+    geometry: JSON.parse(route.geometry),
+    waypoints: JSON.parse(route.waypoints),
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url)
@@ -22,13 +32,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: 'Route not found' }, { status: 404 })
       }
 
-      const parsed = {
-        ...route[0],
-        geometry: JSON.parse(route[0].geometry),
-        waypoints: JSON.parse(route[0].waypoints),
-      }
-
-      return NextResponse.json(parsed)
+      return NextResponse.json(publicRoute(route[0]))
     }
 
     // Get all public routes
@@ -39,11 +43,7 @@ export async function GET(req: NextRequest) {
       .orderBy(desc(savedRoutes.createdAt))
       .limit(50)
 
-    const parsed = routes.map(route => ({
-      ...route,
-      geometry: JSON.parse(route.geometry),
-      waypoints: JSON.parse(route.waypoints),
-    }))
+    const parsed = routes.map(publicRoute)
 
     return NextResponse.json(parsed)
   } catch (error) {
