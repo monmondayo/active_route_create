@@ -26,7 +26,7 @@ export default function Header() {
             )}
 
             {isSignedIn ? (
-              <UserButton afterSignOutUrl="/" />
+              <UserButton />
             ) : (
               <Link
                 href="/sign-in"

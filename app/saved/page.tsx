@@ -216,6 +216,7 @@ export default function SavedRoutesPage() {
                           type="text"
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
+                          maxLength={100}
                           className="w-full border rounded px-3 py-2 text-sm"
                           placeholder="ルート名"
                         />
@@ -225,6 +226,7 @@ export default function SavedRoutesPage() {
                         <textarea
                           value={editDescription}
                           onChange={(e) => setEditDescription(e.target.value)}
+                          maxLength={1000}
                           className="w-full border rounded px-3 py-2 text-sm"
                           placeholder="説明（任意）"
                           rows={2}

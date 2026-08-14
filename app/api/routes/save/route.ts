@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { savedRoutes, users } from '@/lib/db/schema'
 import { v4 as uuidv4 } from 'uuid'
 import { eq } from 'drizzle-orm'
+import { parseNewRoute, readRouteJson, RouteValidationError } from '@/lib/validation/routes'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,30 +24,33 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    const body = await req.json()
+    const route = parseNewRoute(await readRouteJson(req))
 
     const newRoute = await db.insert(savedRoutes).values({
       id: uuidv4(),
       userId,
-      name: body.name,
-      description: body.description,
-      activityType: body.activityType,
-      scenery: body.scenery,
-      difficulty: body.difficulty,
-      roadType: body.roadType,
-      startLat: body.startLat,
-      startLng: body.startLng,
-      startAddress: body.startAddress,
-      distance: body.distance,
-      duration: body.duration,
-      elevationGain: body.elevationGain,
-      geometry: JSON.stringify(body.geometry),
-      waypoints: JSON.stringify(body.waypoints),
-      isPublic: body.isPublic || false,
+      name: route.name,
+      description: route.description,
+      activityType: route.activityType,
+      scenery: route.scenery,
+      difficulty: route.difficulty,
+      roadType: route.roadType,
+      startLat: route.startLat,
+      startLng: route.startLng,
+      startAddress: route.startAddress,
+      distance: route.distance,
+      duration: route.duration,
+      elevationGain: route.elevationGain,
+      geometry: JSON.stringify(route.geometry),
+      waypoints: JSON.stringify(route.waypoints),
+      isPublic: route.isPublic,
     }).returning()
 
     return NextResponse.json(newRoute[0])
   } catch (error) {
+    if (error instanceof RouteValidationError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error('Failed to save route:', error)
     return NextResponse.json({ error: 'Failed to save route' }, { status: 500 })
   }
